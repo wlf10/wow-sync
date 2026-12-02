@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { api, isTauri, onProgress, onTick } from '../lib/api';
-  import { fmtAge, fmtBytes, fmtNumber, fmtWhen, shortenPath, statusLabel } from '../lib/format';
+  import { fileName, fmtAge, fmtBytes, fmtNumber, fmtWhen, statusLabel } from '../lib/format';
   import type {
     Client,
     Progress,
@@ -238,10 +238,11 @@
 
   {#each report?.clients ?? [] as client (client.sv_dir)}
     <section class="card client">
-      <div class="client-head">
+      <!-- The full SavedVariables path is developer detail: it stays in the
+           tooltip for support cases instead of cluttering the row. -->
+      <div class="client-head" title={client.sv_dir}>
         <span class="flavor mono">{client.flavor}</span>
         <span class="muted small">{client.account}</span>
-        <span class="path muted small mono">{shortenPath(client.sv_dir)}</span>
       </div>
       {#each filesOf(client) as file (file.path)}
         <div class="file">
@@ -316,7 +317,7 @@
           {#each history as rec (rec.sha256 + rec.uploaded_at)}
             <tr>
               <td class="nowrap" title={fmtWhen(rec.uploaded_at)}>{fmtAge(rec.uploaded_at)}</td>
-              <td class="mono ellipsis" title={rec.file}>{shortenPath(rec.file, 42)}</td>
+              <td class="mono ellipsis" title={rec.file}>{fileName(rec.file)}</td>
               <td>
                 <span
                   class="badge"
@@ -410,14 +411,6 @@
   .flavor {
     color: var(--accent);
     font-weight: 600;
-  }
-
-  .path {
-    margin-left: auto;
-    max-width: 100%;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
   }
 
   .file {

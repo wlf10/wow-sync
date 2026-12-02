@@ -48,3 +48,13 @@ export const statusLabel: Record<string, string> = {
   duplicate: 'уже было',
   skipped: 'без изменений'
 };
+
+/**
+ * File name without the directory part. The window shows this instead of a full
+ * SavedVariables path: the path is developer detail and already lives in the
+ * tooltip.
+ */
+export function fileName(path: string): string {
+  const parts = path.split(/[\\/]/);
+  return parts[parts.length - 1] || path;
+}
