@@ -678,7 +678,7 @@ checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
 
 [[package]]
 name = "wowrealmpulse-cli"
-version = "0.1.0"
+version = "0.2.1"
 dependencies = [
  "serde_json",
  "wowrealmpulse-core",
@@ -686,7 +686,7 @@ dependencies = [
 
 [[package]]
 name = "wowrealmpulse-core"
-version = "0.1.0"
+version = "0.2.1"
 dependencies = [
  "dirs",
  "flate2",
