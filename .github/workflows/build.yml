@@ -1,0 +1,89 @@
+name: build
+
+# Сборка окна на трёх ОС. Проверяем не только Rust-ядро (оно платформонезависимо),
+# но и линковку против настоящих WebView: на Linux это webkit2gtk, и именно там
+# чаще всего ломается то, что на macOS собирается с первого раза.
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # ubuntu-22.04 — минимальная поддерживаемая версия: в ней есть
+          # libwebkit2gtk-4.1-dev (с webkit2gtk 2.36 пакет разделён на 4.0/4.1).
+          - os: ubuntu-22.04
+            label: linux-x64
+          - os: windows-latest
+            label: windows-x64
+          - os: macos-latest
+            label: macos-arm64
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux — библиотеки WebView и трея
+        if: matrix.label == 'linux-x64'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev \
+            libgtk-3-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf
+
+      - name: Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Кэш cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          # src-tauri живёт в отдельном workspace, поэтому кэшей два.
+          workspaces: |
+            . -> target
+            src-tauri -> target
+
+      - name: Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            ui/package-lock.json
+
+      - name: Зависимости фронта
+        run: |
+          npm ci
+          npm ci --prefix ui
+
+      # Ядро и CLI не зависят от GUI: их тесты должны быть зелёными
+      # до сборки окна, иначе падение будет выглядеть как проблема Tauri.
+      - name: Тесты ядра и CLI
+        run: cargo test --workspace
+
+      - name: Сборка окна
+        id: tauri
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Артефакты
+        uses: actions/upload-artifact@v4
+        with:
+          name: wowsync-${{ matrix.label }}
+          path: |
+            src-tauri/target/release/bundle/**
+          if-no-files-found: warn
+          retention-days: 14
