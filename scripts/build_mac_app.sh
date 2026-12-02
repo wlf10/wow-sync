@@ -18,7 +18,9 @@ export PATH="$HOME/.cargo/bin:$PATH"
 cd "$ROOT/src-tauri"
 
 echo "=== сборка релиза (первый раз несколько минут) ==="
-cargo build --release 2>&1 | tail -5
+# --features custom-protocol обязателен: без него сборка считается dev-овой,
+# фронт не вшивается и окно грузит localhost:1420 (белый экран).
+cargo build --release --features custom-protocol 2>&1 | tail -5
 
 BIN="$ROOT/src-tauri/target/release/wowsync"
 if [ ! -f "$BIN" ]; then

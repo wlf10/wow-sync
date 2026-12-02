@@ -34,3 +34,12 @@ tauri-plugin-single-instance = "2.5"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 wowsync-core = { path = "../core" }
+
+[features]
+# Без этой фичи сборка считается РАЗРАБОТЧЕСКОЙ: tauri-macros берёт признак
+# dev из `cfg!(not(feature = "custom-protocol"))`, а в dev-режиме фронт не
+# вшивается и окно грузит devUrl (http://localhost:1420). Снаружи это выглядит
+# как белый экран с «Could not connect to localhost». Tauri CLI включает фичу
+# сам, а голый `cargo build --release` — нет, поэтому её надо передавать явно:
+#   cargo build --release --features custom-protocol
+custom-protocol = ["tauri/custom-protocol"]
