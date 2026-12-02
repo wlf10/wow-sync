@@ -14,7 +14,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "RealmPulse — выгрузка SavedVariables",
+        "title": "RealmPulse",
         "width": 1000,
         "height": 760,
         "minWidth": 780,

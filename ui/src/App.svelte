@@ -36,10 +36,7 @@
   <header class="topbar">
     <div class="brand">
       <span class="logo">wrp</span>
-      <span>
-        <strong>RealmPulse</strong>
-        <span class="muted small"> — выгрузка SavedVariables</span>
-      </span>
+      <strong>RealmPulse</strong>
     </div>
     <nav class="tabs">
       <button
