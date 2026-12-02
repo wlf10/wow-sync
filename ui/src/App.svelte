@@ -8,7 +8,7 @@
 
   // Stats is the landing tab: uploading is a once-a-day action, looking at the
   // server is what the window is opened for.
-  let tab = $state<'stats' | 'upload' | 'settings'>('stats');
+  let tab = $state<'stats' | 'sync' | 'settings'>('stats');
   let settings = $state<Settings | null>(null);
   let outside = $state(false);
 
@@ -45,8 +45,8 @@
       <button class="tab" class:active={tab === 'stats'} onclick={() => (tab = 'stats')}>
         Статистика
       </button>
-      <button class="tab" class:active={tab === 'upload'} onclick={() => (tab = 'upload')}>
-        Выгрузка
+      <button class="tab" class:active={tab === 'sync'} onclick={() => (tab = 'sync')}>
+        Синхронизация
       </button>
       <button class="tab" class:active={tab === 'settings'} onclick={() => (tab = 'settings')}>
         Настройки
@@ -63,8 +63,8 @@
 
   <main>
     {#if tab === 'stats'}
-      <StatsScreen {settings} />
-    {:else if tab === 'upload'}
+      <StatsScreen />
+    {:else if tab === 'sync'}
       <StatusScreen {settings} />
     {:else}
       <SettingsScreen {settings} onSaved={(s) => (settings = s)} />

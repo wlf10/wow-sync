@@ -185,6 +185,28 @@
 </script>
 
 <div class="stack">
+  <!-- Sync status: which site the data goes to and when it last left this
+       machine. That is a property of synchronization, not of the statistics
+       screen, which is why it lives here. -->
+  <section class="card row head">
+    <div>
+      <h2>Синхронизация с сайтом</h2>
+      <p class="muted small">
+        {settings?.site ?? 'адрес сайта не задан'}
+        {#if history.length > 0}
+          · последняя выгрузка {fmtAge(history[0].uploaded_at)}
+        {:else}
+          · выгрузок ещё не было
+        {/if}
+        {#if settings}
+          · автослежение {settings.auto_upload
+            ? `включено, опрос раз в ${settings.interval_secs} с`
+            : 'выключено'}
+        {/if}
+      </p>
+    </div>
+  </section>
+
   <section class="card row head">
     <div>
       <h2>Клиенты World of Warcraft</h2>
@@ -303,7 +325,7 @@
     <div class="row head">
       <div>
         <h2>История отправок</h2>
-        <p class="muted small">локальный файл состояния, его же читает CLI</p>
+        <p class="muted small">локальная база истории (SQLite), её же читает CLI</p>
       </div>
     </div>
     {#if history.length === 0}

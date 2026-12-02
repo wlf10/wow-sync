@@ -11,9 +11,10 @@
     statsAreFresh
   } from '../lib/statsCache';
   import { fmtNumber } from '../lib/format';
-  import type { Kv, Settings, Stats } from '../lib/types';
+  import type { Kv, Stats } from '../lib/types';
 
-  let { settings }: { settings: Settings | null } = $props();
+  // The site address and the last sync time belong to the sync tab; here only
+  // the data itself and how old it is.
 
   // The last snapshot is shown immediately; the refresh runs silently and only
   // the small "обновляется…" hint betrays it. A blank "Загрузка…" on every tab
@@ -138,7 +139,7 @@
       <h1>Статистика сервера</h1>
       <p class="muted small">
         {#if stats}
-          Данные сайта {settings?.site ?? ''}, обновлено {new Date(stats.generated_at * 1000).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })} ({ageLabel()}){#if refreshing} · обновляется…{/if}
+          Данные обновлены {new Date(stats.generated_at * 1000).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })} ({ageLabel()}){#if refreshing} · обновляется…{/if}
         {:else}
           Те же агрегаты, что на сайте и в окне аддона
         {/if}
