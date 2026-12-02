@@ -365,6 +365,111 @@ async fn history() -> Result<Vec<UploadRecord>, String> {
         .map_err(|e| e.to_string())
 }
 
+/// Итог боевой выгрузки для окна: счётчики берутся из ответа сервера, а не
+/// считаются на клиенте — разбор RealmPulse.lua делает сайт.
+#[derive(Serialize)]
+struct CombatResult {
+    file: String,
+    bytes: u64,
+    runs: i64,
+    runs_new: i64,
+    runs_skipped: i64,
+    encounters: i64,
+    entries: i64,
+    spells: i64,
+    empty_runs: i64,
+    invalid_runs: i64,
+    truncated: bool,
+}
+
+/// Отправка боёв RealmPulse: файл уходит на /api/combat/sv с ключом rp_…
+///
+/// Ключ обязателен (бои привязаны к аккаунту), поэтому проверяется ДО сети:
+/// «получите ключ в профиле» полезнее, чем 401 после заливки мегабайтов.
+/// Путь необязателен — без него берём самый свежий RealmPulse из найденных.
+#[tauri::command]
+async fn upload_combat(
+    app: AppHandle,
+    path: Option<String>,
+    site: Option<String>,
+) -> Result<CombatResult, String> {
+    let st = app.state::<AppState>();
+    let _busy = BusyGuard::acquire(&st.busy)
+        .ok_or("уже идёт отправка — дождитесь её окончания")?;
+
+    let settings = st.settings();
+    let key = settings.api_key.trim().to_string();
+    if !key.starts_with("rp_") {
+        let msg = "бои выгружаются по персональному ключу rp_…: сайт → профиль → API-ключи";
+        emit(&app, "error", msg, None);
+        return Err(msg.to_string());
+    }
+    let site = site
+        .map(|s| s.trim().trim_end_matches('/').to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or(settings.site);
+
+    let path = match path.map(PathBuf::from) {
+        Some(p) => p,
+        None => tauri::async_runtime::spawn_blocking(|| {
+            discovery::discover()
+                .into_iter()
+                .filter_map(|c| c.realmpulse)
+                .max_by_key(|f| f.modified)
+        })
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or("RealmPulse.lua не найден — аддон RealmPulse ещё ничего не записал")?
+        .path,
+    };
+
+    let name = path.to_string_lossy().to_string();
+    let bytes = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+    emit(&app, "read", format!("читаю {name}"), None);
+
+    let started = Instant::now();
+    let p = path.clone();
+    let outcome = tauri::async_runtime::spawn_blocking(move || {
+        Uploader::new(&site).upload_combat_file(&p, &key)
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+
+    let elapsed = started.elapsed().as_secs();
+    let summary = match outcome {
+        Ok(s) => s,
+        Err(e) => {
+            let msg = e.to_string();
+            emit(&app, "error", msg.clone(), Some(elapsed));
+            return Err(msg);
+        }
+    };
+
+    emit(
+        &app,
+        "done",
+        format!(
+            "бои: заходов {} (новых {}, уже было {}), энкаунтеров {}, способностей {}",
+            summary.runs, summary.runs_new, summary.runs_skipped, summary.encounters, summary.spells
+        ),
+        Some(elapsed),
+    );
+
+    Ok(CombatResult {
+        file: name,
+        bytes,
+        runs: summary.runs,
+        runs_new: summary.runs_new,
+        runs_skipped: summary.runs_skipped,
+        encounters: summary.encounters,
+        entries: summary.entries,
+        spells: summary.spells,
+        empty_runs: summary.empty_runs,
+        invalid_runs: summary.invalid_runs,
+        truncated: summary.truncated,
+    })
+}
+
 #[tauri::command]
 fn settings_load(app: AppHandle) -> Settings {
     app.state::<AppState>().settings()
@@ -555,6 +660,7 @@ pub fn run() {
             scan_clients,
             upload,
             upload_newest_cmd,
+            upload_combat,
             history,
             pending_upload,
             paths,

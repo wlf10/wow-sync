@@ -43,6 +43,21 @@ export interface UploadResult extends UploadRecord {
   note: string | null;
 }
 
+/** Итог приёма файла боёв RealmPulse (POST /api/combat/sv). */
+export interface CombatResult {
+  file: string;
+  bytes: number;
+  runs: number;
+  runs_new: number;
+  runs_skipped: number;
+  encounters: number;
+  entries: number;
+  spells: number;
+  empty_runs: number;
+  invalid_runs: number;
+  truncated: boolean;
+}
+
 export interface Progress {
   stage: string; // read | hash | post | waiting | done | error | skipped
   message: string;

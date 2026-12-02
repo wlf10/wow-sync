@@ -94,7 +94,7 @@
       </label>
       <span class="hint">
         Опрос mtime: файл меняется только на логауте и <code>/reload</code>. Слежение
-        касается только NearbySpy; RealmPulse пока не выгружается.
+        выгружает NearbySpy; бои RealmPulse отправляются кнопкой в разделе статуса.
       </span>
     </div>
 
@@ -131,8 +131,9 @@
   <section class="card">
     <h2>Ключ боевой статистики</h2>
     <p class="muted small">
-      Ключ <code>rp_…</code> понадобится, когда появится файловый канал боёв
-      (<code>POST /api/combat</code>). Сейчас он только хранится и никуда не отправляется.
+      Бои аддона RealmPulse уходят на <code>/api/combat/sv</code> по персональному
+      ключу <code>rp_…</code> — по нему сайт определяет, чьи это заходы. Ключ
+      создаётся на сайте: профиль → API-ключи.
     </p>
     <div class="field">
       <label for="api-key">Ключ rp_…</label>
@@ -141,7 +142,7 @@
           id="api-key"
           type={showKey ? 'text' : 'password'}
           bind:value={form.api_key}
-          placeholder="rp_… (пока не используется)"
+          placeholder="rp_…"
           autocomplete="off"
           spellcheck="false"
         />

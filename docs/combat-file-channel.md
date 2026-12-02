@@ -1,8 +1,26 @@
 # Файловый канал для боёв RealmPulse (`/api/combat/sv`)
 
-Статус: предложение (M1b). Код клиента для боёв не написан намеренно.
+Статус: **реализовано 02.12.2026** — сервер (`site/api_combat_sv.go`) и клиент
+(`Uploader::upload_combat_file` в ядре, команда `upload_combat` в окне,
+`wowsync combat` в CLI).
 
-## Проблема
+Что получилось в итоге (отличие от первоначального предложения: разбор
+синхронный, без очереди — файл боёв ~60 КБ против десятков мегабайт SV):
+
+```
+POST /api/combat/sv
+Authorization: Bearer rp_…
+multipart/form-data, поле "combat" (принимается и "sv"), gzip по magic bytes
+→ 200 {ok, runs, runs_new, runs_skipped, encounters, entries, spells,
+       empty_runs, invalid_runs, truncated, gzip_input}
+   401 без ключа/с отозванным, 400 при неразборчивом файле, 413 / 429 по лимитам
+```
+
+Счётчики приходят сразу, опроса статуса нет. Заходы режутся пачками по
+`combatMaxRuns` (25) уже на сервере; дедуп по `(user_id, client_run_id)` делает
+повторную отправку безопасной.
+
+## Почему так, а не JSON-каналом
 
 `POST /api/combat` принимает готовый JSON: `runs[] → encounters[] → entries[]`,
 лимиты 25 ранов на запрос, 20 заклинаний и 40 записей на бой. Собирает этот

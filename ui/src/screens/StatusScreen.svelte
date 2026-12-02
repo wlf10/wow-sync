@@ -94,6 +94,33 @@
     }
   }
 
+  async function uploadCombat(path: string) {
+    if (busy || offline) return;
+    busy = true;
+    note = null;
+    error = null;
+    progress = { stage: 'read', message: 'читаю RealmPulse.lua…' };
+    try {
+      const res = await api.uploadCombat(path, settings?.site);
+      // Счётчики приходят от сервера: разбор файла делает он, клиент только
+      // возит байты. Здесь собираем из них одну строку для человека.
+      const parts = [
+        `заходов ${fmtNumber(res.runs)}`,
+        res.runs_new > 0 ? `новых ${fmtNumber(res.runs_new)}` : 'новых нет',
+        res.runs_skipped > 0 ? `уже было ${fmtNumber(res.runs_skipped)}` : ''
+      ].filter(Boolean);
+      note = `Бои: ${parts.join(', ')} · энкаунтеров ${fmtNumber(res.encounters)}`;
+      if (res.truncated) {
+        note += ' · файл обрезан до последних заходов';
+      }
+    } catch (e) {
+      error = String(e);
+    } finally {
+      busy = false;
+      progress = null;
+    }
+  }
+
   onMount(() => {
     if (offline) {
       loading = false;
@@ -212,9 +239,19 @@
               Выгрузить
             </button>
           {:else}
-            <span class="badge warn" title="боевой канал POST /api/combat ещё не готов">
-              канал в разработке
-            </span>
+            <button
+              class="ghost"
+              onclick={() => uploadCombat(file.path)}
+              disabled={busy}
+              title={settings?.api_key
+                ? 'Бои уходят на /api/combat/sv с ключом rp_…'
+                : 'Добавьте ключ rp_… в настройках — без него бои не принимаются'}
+            >
+              Выгрузить бои
+            </button>
+            {#if !settings?.api_key}
+              <span class="badge warn">нужен ключ rp_…</span>
+            {/if}
           {/if}
         </div>
       {/each}

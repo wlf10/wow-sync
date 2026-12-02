@@ -3,6 +3,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type {
+  CombatResult,
   Paths,
   Progress,
   ScanReport,
@@ -22,6 +23,9 @@ export const api = {
   upload: (path: string, site?: string, force = false): Promise<UploadResult> =>
     invoke('upload', { path, site: site ?? null, force }),
   uploadNewest: (): Promise<UploadResult> => invoke('upload_newest_cmd'),
+  /** Бои RealmPulse: путь необязателен, без него берётся самый свежий файл. */
+  uploadCombat: (path?: string, site?: string): Promise<CombatResult> =>
+    invoke('upload_combat', { path: path ?? null, site: site ?? null }),
   history: (): Promise<UploadRecord[]> => invoke('history'),
   pending: (): Promise<StatusHint> => invoke('pending_upload'),
   paths: (): Promise<Paths> => invoke('paths'),

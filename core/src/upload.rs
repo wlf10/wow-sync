@@ -12,7 +12,7 @@
 //!   со счётчиками total / new / updated / skipped.
 
 use crate::state::{now_unix, UploadRecord};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::io::{self, Write};
 use std::path::Path;
@@ -272,4 +272,103 @@ pub fn gzip(bytes: &[u8]) -> io::Result<Vec<u8>> {
     let mut enc = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
     enc.write_all(bytes)?;
     enc.finish()
+}
+
+// ---------------------------------------------------------------------------
+// Боевая статистика RealmPulse: POST /api/combat/sv (ключ rp_…)
+//
+// Разбор RealmPulse.lua делает сервер (site/api_combat_sv.go), поэтому клиенту
+// достаточно отдать байты. Отличие от NearbySpy: канал требует персональный
+// ключ — бои привязаны к аккаунту, владельца определяет он. Ответ приходит
+// сразу со счётчиками: файл маленький, очередь тут не нужна.
+
+/// Итог приёма файла боёв. Поля совпадают с ответом сайта.
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
+pub struct CombatSummary {
+    pub runs: i64,
+    pub runs_new: i64,
+    pub runs_skipped: i64,
+    #[serde(default)]
+    pub encounters: i64,
+    #[serde(default)]
+    pub entries: i64,
+    #[serde(default)]
+    pub spells: i64,
+    /// Заходы без единого боя: сервер их не сохраняет (показывать нечего).
+    #[serde(default)]
+    pub empty_runs: i64,
+    /// Заходы без времени старта: id захода = время старта, без него дедуп
+    /// на приёме не работает.
+    #[serde(default)]
+    pub invalid_runs: i64,
+    /// Файл содержал больше заходов, чем сервер берёт за раз.
+    #[serde(default)]
+    pub truncated: bool,
+}
+
+impl Uploader {
+    /// Отправка файла боёв. Ключ обязателен: без него сервер ответит 401, и
+    /// лучше сказать это до сети — понятнее для пользователя.
+    pub fn upload_combat_file(&self, path: &Path, key: &str) -> Result<CombatSummary, Error> {
+        let raw = std::fs::read(path)
+            .map_err(|e| Error::Io(format!("{}: {e}", path.display())))?;
+        self.upload_combat_bytes(&path.to_string_lossy(), &raw, key)
+    }
+
+    pub fn upload_combat_bytes(
+        &self,
+        filename: &str,
+        raw: &[u8],
+        key: &str,
+    ) -> Result<CombatSummary, Error> {
+        let key = key.trim();
+        if !key.starts_with("rp_") {
+            return Err(Error::Rejected {
+                code: "no_key".into(),
+                detail: "нужен персональный ключ rp_… (сайт → профиль → API-ключи)".into(),
+            });
+        }
+        if raw.len() as u64 > MAX_BYTES {
+            return Err(Error::TooBig(raw.len() as u64));
+        }
+        if raw.is_empty() {
+            return Err(Error::Rejected {
+                code: "empty".into(),
+                detail: "файл пустой".into(),
+            });
+        }
+
+        let gz = gzip(raw).map_err(|e| Error::Io(format!("gzip: {e}")))?;
+        let fname = format!("{filename}.gz");
+        let part = ureq::unversioned::multipart::Part::bytes(&gz).file_name(&fname);
+        let form = ureq::unversioned::multipart::Form::new().part("combat", part);
+        let url = format!("{}/api/combat/sv", self.site);
+
+        let mut resp = self
+            .agent
+            .post(&url)
+            .header("Authorization", &format!("Bearer {key}"))
+            .send(form)
+            .map_err(|e| Error::Net(e.to_string()))?;
+        let code = resp.status().as_u16();
+        let body = resp
+            .body_mut()
+            .read_to_string()
+            .map_err(|e| Error::Protocol(e.to_string()))?;
+
+        match code {
+            200 | 202 => serde_json::from_str::<CombatSummary>(&body)
+                .map_err(|e| Error::Protocol(format!("ответ без счётчиков: {e}: {body}"))),
+            401 => Err(Error::Rejected {
+                code: "unauthorized".into(),
+                detail: api_error(&body),
+            }),
+            413 => Err(Error::TooBig(gz.len() as u64)),
+            429 => Err(Error::RateLimited(api_error(&body))),
+            _ => Err(Error::Rejected {
+                code: code.to_string(),
+                detail: api_error(&body),
+            }),
+        }
+    }
 }

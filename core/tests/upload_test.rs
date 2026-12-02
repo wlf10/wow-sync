@@ -40,6 +40,7 @@ fn stub(responses: Vec<(u16, &'static str)>) -> Stub {
             let status = match code {
                 200 => "200 OK",
                 202 => "202 Accepted",
+                401 => "401 Unauthorized",
                 409 => "409 Conflict",
                 413 => "413 Payload Too Large",
                 429 => "429 Too Many Requests",
@@ -318,6 +319,93 @@ fn failed_job_is_reported_with_server_error() {
             assert_eq!(rec.error.as_deref(), Some("no players table"));
         }
         other => panic!("ожидался Done с failed-статусом, пришло {other:?}"),
+    }
+    let _ = stub.join();
+}
+
+// ---------------------------------------------------------------------------
+// Боевой канал: RealmPulse.lua → POST /api/combat/sv с ключом rp_…
+
+const COMBAT_KEY: &str = "rp_0123456789abcdef0123456789abcdef0123456789abcdef";
+
+/// Разбор позиционного массива `runs` на клиенте не нужен — сервер отдаёт
+/// счётчики. Проверяем, что уходит именно то, что он ждёт: путь, Bearer с
+/// ключом, поле «combat» и gzip внутри.
+#[test]
+fn combat_upload_sends_bearer_and_combat_field() {
+    let stub = stub(vec![(
+        200,
+        r#"{"ok":true,"runs":2,"runs_new":1,"runs_skipped":1,"encounters":15,"entries":75,"spells":40,"empty_runs":0,"invalid_runs":0,"truncated":false}"#,
+    )]);
+    let url = stub.url.clone();
+
+    let summary = Uploader::new(&url)
+        .upload_combat_bytes("RealmPulse.lua", SV_TEXT.as_bytes(), COMBAT_KEY)
+        .expect("боевая выгрузка должна пройти");
+
+    assert_eq!(summary.runs, 2);
+    assert_eq!(summary.runs_new, 1);
+    assert_eq!(summary.runs_skipped, 1);
+    assert_eq!(summary.encounters, 15);
+    assert!(!summary.truncated);
+
+    let reqs = stub.join();
+    assert_eq!(reqs.len(), 1, "боевой канал отвечает сразу, опроса нет");
+    let post = &reqs[0];
+    assert!(post.head.starts_with("POST /api/combat/sv "), "{}", post.head);
+    let want_auth = format!("Bearer {COMBAT_KEY}");
+    assert_eq!(
+        header_value(&post.head, "authorization").as_deref(),
+        Some(want_auth.as_str()),
+        "ключ должен уходить в Authorization: Bearer"
+    );
+
+    let (part_headers, data) = multipart_file(&post.head, &post.body);
+    assert!(
+        part_headers.contains("name=\"combat\""),
+        "поле должно называться combat: {part_headers}"
+    );
+    assert_eq!(&data[..2], &[0x1f, 0x8b], "тело должно быть gzip");
+    assert_eq!(gunzip(&data), SV_TEXT.as_bytes());
+}
+
+#[test]
+fn combat_upload_requires_key_before_network() {
+    // Порт 1 закрыт: если код полезет в сеть, тест упадёт по таймауту, а не
+    // по понятной ошибке. Ключ проверяется ДО запроса.
+    let uploader = Uploader::new("http://127.0.0.1:1");
+    let err = uploader
+        .upload_combat_bytes("RealmPulse.lua", SV_TEXT.as_bytes(), "  ")
+        .expect_err("без ключа отправлять нечего");
+    match err {
+        Error::Rejected { code, detail } => {
+            assert_eq!(code, "no_key");
+            assert!(detail.contains("rp_"), "{detail}");
+        }
+        other => panic!("ожидался Rejected/no_key, пришло {other:?}"),
+    }
+}
+
+#[test]
+fn combat_upload_surfaces_unauthorized() {
+    let stub = stub(vec![(
+        401,
+        r#"{"ok":false,"error":"unauthorized","detail":"нужен персональный ключ rp_… в Authorization: Bearer"}"#,
+    )]);
+    let url = stub.url.clone();
+
+    let err = Uploader::new(&url)
+        .upload_combat_bytes("RealmPulse.lua", SV_TEXT.as_bytes(), COMBAT_KEY)
+        .expect_err("401 должен быть ошибкой");
+    match err {
+        Error::Rejected { code, detail } => {
+            assert_eq!(code, "unauthorized");
+            assert!(
+                detail.contains("rp_"),
+                "подсказка про ключ потерялась: {detail}"
+            );
+        }
+        other => panic!("ожидался Rejected/unauthorized, пришло {other:?}"),
     }
     let _ = stub.join();
 }

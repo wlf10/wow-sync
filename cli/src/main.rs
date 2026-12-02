@@ -22,9 +22,12 @@ wowsync — выгрузка SavedVariables NearbySpy на foragerstats.com
   wowsync watch  [--interval SEC] [--site URL]
                                  то же в цикле (по умолчанию 300 с)
   wowsync history                показать локальную историю отправок
+  wowsync combat [--file PATH] [--key rp_…] [--site URL]
+                                 отправить RealmPulse.lua на /api/combat/sv
 
   --site URL   адрес сайта (по умолчанию https://foragerstats.com)
   --force      отправить даже если такой sha256 уже отправлялся
+  --key        ключ rp_… для боёв (иначе RP_API_KEY из окружения)
 
 Состояние: WOWSYNC_STATE (по умолчанию каталог данных ОС).
 Поиск:     WOWSYNC_ROOTS (дополнительные корни через ':').
@@ -50,6 +53,7 @@ fn main() -> ExitCode {
         "auto" => cmd_auto(&opts),
         "watch" => cmd_watch(&opts),
         "history" => cmd_history(),
+        "combat" => cmd_combat(&opts),
         other => {
             eprintln!("неизвестная команда: {other}\n\n{HELP}");
             return ExitCode::from(2);
@@ -68,6 +72,7 @@ fn main() -> ExitCode {
 struct Opts {
     site: Option<String>,
     file: Option<PathBuf>,
+    key: Option<String>,
     force: bool,
     json: bool,
     interval: Option<u64>,
@@ -90,6 +95,10 @@ impl Opts {
                 "--file" => {
                     i += 1;
                     self.file = Some(PathBuf::from(args.get(i).ok_or("--file требует путь")?));
+                }
+                "--key" => {
+                    i += 1;
+                    self.key = Some(args.get(i).ok_or("--key требует значение rp_…")?.clone());
                 }
                 "--interval" => {
                     i += 1;
@@ -198,6 +207,63 @@ fn cmd_watch(opts: &Opts) -> Result<(), String> {
         }
         std::thread::sleep(Duration::from_secs(every));
     }
+}
+
+/// Отправка боёв RealmPulse: путь необязателен (по умолчанию самый свежий
+/// файл), ключ — из `--key`, иначе из RP_API_KEY (то же имя, что у старого
+/// upload_combat.py) или WOWSYNC_COMBAT_KEY.
+fn cmd_combat(opts: &Opts) -> Result<(), String> {
+    let path = match &opts.file {
+        Some(p) => p.clone(),
+        None => {
+            let clients = discovery::discover();
+            clients
+                .iter()
+                .filter_map(|c| c.realmpulse.as_ref())
+                .max_by_key(|f| f.modified)
+                .ok_or("RealmPulse.lua не найден — аддон RealmPulse ещё ничего не записал")?
+                .path
+                .clone()
+        }
+    };
+    let key = opts
+        .key
+        .clone()
+        .or_else(|| std::env::var("RP_API_KEY").ok())
+        .or_else(|| std::env::var("WOWSYNC_COMBAT_KEY").ok())
+        .unwrap_or_default();
+    if !key.trim().starts_with("rp_") {
+        return Err(
+            "нужен ключ rp_…: --key, RP_API_KEY или WOWSYNC_COMBAT_KEY (сайт → профиль → API-ключи)"
+                .into(),
+        );
+    }
+
+    println!("{}: отправляю бои на {}/api/combat/sv", path.display(), opts.site());
+    let started = std::time::Instant::now();
+    let summary = Uploader::new(opts.site())
+        .upload_combat_file(&path, &key)
+        .map_err(|e| e.to_string())?;
+    println!(
+        "  заходов {} (новых {}, уже было {}) · энкаунтеров {} · записей метра {} · способностей {} · {:.1} с",
+        summary.runs,
+        summary.runs_new,
+        summary.runs_skipped,
+        summary.encounters,
+        summary.entries,
+        summary.spells,
+        started.elapsed().as_secs_f64()
+    );
+    if summary.empty_runs > 0 {
+        println!("  заходов без боёв (не сохраняются сайтом): {}", summary.empty_runs);
+    }
+    if summary.invalid_runs > 0 {
+        println!("  заходов без времени старта (отброшены): {}", summary.invalid_runs);
+    }
+    if summary.truncated {
+        println!("  в файле больше заходов, чем сервер берёт за раз — взяты последние");
+    }
+    Ok(())
 }
 
 fn cmd_history() -> Result<(), String> {
