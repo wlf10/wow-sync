@@ -4,7 +4,12 @@
   // caches for a minute, so a manual refresh is cheap.
   import { onMount } from 'svelte';
   import { api, isTauri } from '../lib/api';
-  import { cachedStats, rememberStats } from '../lib/statsCache';
+  import {
+    cachedStats,
+    rememberStats,
+    statsAgeMs,
+    statsAreFresh
+  } from '../lib/statsCache';
   import { fmtNumber } from '../lib/format';
   import type { Kv, Settings, Stats } from '../lib/types';
 
@@ -69,6 +74,15 @@
     }
   }
 
+  /** "5 мин назад" — the snapshot's age, not the site's update time. */
+  function ageLabel(): string {
+    const ms = statsAgeMs();
+    if (ms === Number.MAX_SAFE_INTEGER) return '';
+    const minutes = Math.floor(ms / 60000);
+    if (minutes < 1) return 'только что';
+    return `${minutes} мин назад`;
+  }
+
   async function load() {
     if (!isTauri()) {
       loading = false;
@@ -93,7 +107,10 @@
   }
 
   onMount(() => {
-    void load();
+    // A snapshot younger than the TTL is used as-is: demography does not change
+    // between two glances at the window, and every request costs the site a
+    // cold-cache recompute when its own minute has expired.
+    if (!statsAreFresh()) void load();
   });
 
   // Prime-time intensity: scale by the busiest cell of the grid.
@@ -121,7 +138,7 @@
       <h1>Статистика сервера</h1>
       <p class="muted small">
         {#if stats}
-          Данные сайта {settings?.site ?? ''}, обновлено {new Date(stats.generated_at * 1000).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}{#if refreshing} · обновляется…{/if}
+          Данные сайта {settings?.site ?? ''}, обновлено {new Date(stats.generated_at * 1000).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })} ({ageLabel()}){#if refreshing} · обновляется…{/if}
         {:else}
           Те же агрегаты, что на сайте и в окне аддона
         {/if}

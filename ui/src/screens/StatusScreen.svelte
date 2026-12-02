@@ -2,6 +2,10 @@
   import { onMount } from 'svelte';
   import { api, isTauri, onProgress, onTick } from '../lib/api';
   import { fileName, fmtAge, fmtBytes, fmtNumber, fmtWhen, statusLabel } from '../lib/format';
+  // A successful upload changes the server numbers, so the stats snapshot is
+  // marked stale: switching to that tab refetches instead of showing pre-upload
+  // demography.
+  import { invalidateStats } from '../lib/statsCache';
   import type {
     Client,
     Progress,
@@ -82,6 +86,7 @@
     try {
       const res = await api.upload(path, settings?.site);
       note = res.note ?? null;
+      invalidateStats();
       await refreshHistory();
     } catch (e) {
       error = String(e);
@@ -100,6 +105,7 @@
     try {
       const res = await api.uploadNewest();
       note = res.note ?? null;
+      invalidateStats();
       await refreshHistory();
     } catch (e) {
       error = String(e);
@@ -128,6 +134,7 @@
       if (res.truncated) {
         note += ' · файл обрезан до последних заходов';
       }
+      invalidateStats();
     } catch (e) {
       error = String(e);
     } finally {
@@ -164,6 +171,8 @@
         await onTick((t) => {
           lastTick = t;
           if (t.action === 'sent') {
+            // Auto-watch uploaded something: the server numbers moved too.
+            invalidateStats();
             void refreshHistory();
             void refresh();
           }
