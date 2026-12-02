@@ -103,6 +103,12 @@
 
   const classesMax = $derived(maxOf(stats?.classes ?? []));
 
+  // Классы рисуются стеком «Альянс | Орда»: /api/stats отдаёт class_faction,
+  // поэтому делить ничего не нужно — только разложить по имени класса.
+  const classFaction = $derived(
+    new Map((stats?.class_faction ?? []).map((cf) => [cf.class, cf]))
+  );
+
   // Hourly online is drawn as the site draws it: a gold line with a soft fill.
   // Coordinates are normalised to 0..100 so the SVG stretches to any width
   // without distorting the stroke (vector-effect keeps the line 2px).
@@ -191,43 +197,100 @@
     <p class="muted small">Загрузка…</p>
   {:else}
     {#if stats.online.length > 0}
-    <section class="card">
-      <h2>
-        Онлайн по часам
-        <span class="muted small">(24 ч, уникальных игроков)</span>
-      </h2>
-      <div class="plot-wrap">
-        <!-- Подписи шкалы отдельной колонкой: абсолютное позиционирование
-             цепляло ноль за границу графика и его не было видно. -->
-        <div class="yaxis">
-          <span>{fmtNumber(onlineMax)}</span>
-          <span>{fmtNumber(Math.round(onlineMax / 2))}</span>
-          <span>0</span>
+      <section class="card">
+        <h2>
+          Онлайн по часам
+          <span class="muted small">(24 ч, уникальных игроков)</span>
+        </h2>
+        <div class="plot-wrap">
+          <!-- Подписи шкалы отдельной колонкой: абсолютное позиционирование
+               цепляло ноль за границу графика и его не было видно. -->
+          <div class="yaxis">
+            <span>{fmtNumber(onlineMax)}</span>
+            <span>{fmtNumber(Math.round(onlineMax / 2))}</span>
+            <span>0</span>
+          </div>
+          <div class="plot">
+            <svg class="plot-svg" viewBox="0 0 100 100" preserveAspectRatio="none">
+              {#each [0, 25, 50, 75, 100] as gy}
+                <line class="grid" x1="0" y1={gy} x2="100" y2={gy} />
+              {/each}
+              {#if onlineCurve.area}
+                <path class="area" d={onlineCurve.area} />
+              {/if}
+              <path class="line" d={onlineCurve.line} />
+            </svg>
+          </div>
         </div>
-        <div class="plot">
-          <svg class="plot-svg" viewBox="0 0 100 100" preserveAspectRatio="none">
-            {#each [0, 25, 50, 75, 100] as gy}
-              <line class="grid" x1="0" y1={gy} x2="100" y2={gy} />
-            {/each}
-            {#if onlineCurve.area}
-              <path class="area" d={onlineCurve.area} />
+        <div class="xlabels">
+          {#each stats.online as h, i (h.name)}
+            {#if i % onlineStep === 0 || i === stats.online.length - 1}
+              <span>{hourLabel(h.name)}</span>
+            {:else}
+              <span></span>
             {/if}
-            <path class="line" d={onlineCurve.line} />
-          </svg>
+          {/each}
         </div>
-      </div>
-      <div class="xlabels">
-        {#each stats.online as h, i (h.name)}
-          {#if i % onlineStep === 0 || i === stats.online.length - 1}
-            <span>{hourLabel(h.name)}</span>
-          {:else}
-            <span></span>
-          {/if}
-        {/each}
-      </div>
-    </section>
+      </section>
     {/if}
 
+    <!-- Уровни и классы делят одну строку: обе карточки высокие, строка
+         заполняется целиком. График уровней тянется по высоте соседки. -->
+    <div class="grid">
+      <section class="card">
+        <h2>Уровни</h2>
+        <div class="levels">
+          {#each stats.levels as l (l.name)}
+            <div class="level" title="{l.name} уровень: {fmtNumber(l.count)}">
+              <span class="level-fill" style="height: {pct(l.count, levelsMax)}%"></span>
+              {#if Number(l.name) % 10 === 0 || Number(l.name) === 1}
+                <span class="level-label">{l.name}</span>
+              {/if}
+            </div>
+          {/each}
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>
+          Классы
+          <span class="legend">
+            <span class="faction-dot" style="background: var(--accent)"></span>Альянс
+            <span class="faction-dot" style="background: var(--err)"></span>Орда
+          </span>
+        </h2>
+        {#each stats.classes as c (c.name)}
+          {@const split = classFaction.get(c.name)}
+          <div class="row">
+            <span class="label">{className(c.name)}</span>
+            <span class="bar stacked">
+              {#if split}
+                <span
+                  class="fill"
+                  style="width: {pct(split.alliance, classesMax)}%; background: var(--accent)"
+                ></span>
+                <span
+                  class="fill"
+                  style="width: {pct(split.horde, classesMax)}%; background: var(--err)"
+                ></span>
+                {#if split.other > 0}
+                  <span
+                    class="fill"
+                    style="width: {pct(split.other, classesMax)}%; background: var(--text-faint)"
+                  ></span>
+                {/if}
+              {:else}
+                <span class="fill" style="width: {pct(c.count, classesMax)}%"></span>
+              {/if}
+            </span>
+            <span class="num">{fmtNumber(c.count)}</span>
+          </div>
+        {/each}
+      </section>
+    </div>
+
+    <!-- Фракции стоят четвёртой ячейкой в строке итогов: отдельной карточкой
+         из двух строк они оставляли под собой пустое место. -->
     <section class="totals">
       <div class="total">
         <span class="value">{fmtNumber(stats.total)}</span>
@@ -241,60 +304,30 @@
         <span class="value">{fmtNumber(stats.new_today)}</span>
         <span class="muted small">новых за сутки</span>
       </div>
-    </section>
-
-    <div class="grid">
-      <section class="card">
-        <h2>Фракции</h2>
+      <div class="total factions">
+        <span class="muted small">Фракции</span>
         {#each stats.factions as f (f.name)}
-          <div class="row">
-            <span class="label">{factionName(f.name)}</span>
-            <span class="bar">
-              <span
-                class="fill"
-                style="width: {pct(f.count, factionsTotal)}%; background: {f.name === 'Horde'
-                  ? 'var(--err)'
-                  : 'var(--accent)'}"
-              ></span>
-            </span>
+          <div class="faction-row">
+            <span
+              class="faction-dot"
+              style="background: {f.name === 'Horde' ? 'var(--err)' : 'var(--accent)'}"
+            ></span>
+            <span class="faction-name">{factionName(f.name)}</span>
             <span class="num">{fmtNumber(f.count)}</span>
           </div>
         {/each}
-      </section>
-
-      <section class="card">
-        <h2>Классы</h2>
-        {#each stats.classes as c (c.name)}
-          <div class="row">
-            <span class="label">{className(c.name)}</span>
-            <span class="bar">
-              <span class="fill" style="width: {pct(c.count, classesMax)}%"></span>
-            </span>
-            <span class="num">{fmtNumber(c.count)}</span>
-          </div>
-        {/each}
-      </section>
-    </div>
-
-    <div class="grid">
-      <section class="card">
-        <h2>Уровни</h2>
-      <div class="levels">
-        {#each stats.levels as l (l.name)}
-          <div class="level" title="{l.name} уровень: {fmtNumber(l.count)}">
+        <div class="faction-bar">
+          {#each stats.factions as f (f.name)}
             <span
-              class="level-fill"
-              style="height: {pct(l.count, levelsMax)}%"
+              class="faction-seg"
+              style="width: {pct(f.count, factionsTotal)}%; background: {f.name === 'Horde'
+                ? 'var(--err)'
+                : 'var(--accent)'}"
             ></span>
-            {#if Number(l.name) % 10 === 0 || Number(l.name) === 1}
-              <span class="level-label">{l.name}</span>
-            {/if}
-          </div>
           {/each}
         </div>
-      </section>
-
-    </div>
+      </div>
+    </section>
 
     {#if stats.prime_heat.length === 7}
       <section class="card">
@@ -367,7 +400,15 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
     gap: 12px;
-    align-items: start;
+    /* stretch, а не start: карточки строки одной высоты, иначе под короткой
+       остаётся пустое место. */
+    align-items: stretch;
+  }
+
+  /* Карточка — колонка, чтобы график уровней занял остаток высоты. */
+  .grid > .card {
+    display: flex;
+    flex-direction: column;
   }
 
   .row {
@@ -384,6 +425,24 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .bar.stacked {
+    display: flex;
+  }
+
+  .legend {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: 8px;
+    font-size: 11px;
+    font-weight: 400;
+    color: var(--text-dim);
+  }
+
+  .legend .faction-dot {
+    margin-left: 4px;
   }
 
   .bar {
@@ -411,7 +470,8 @@
     display: flex;
     align-items: flex-end;
     gap: 2px;
-    height: 120px;
+    flex: 1 1 auto;
+    min-height: 130px;
     padding-top: 6px;
   }
 
@@ -440,6 +500,47 @@
 
   /* Chart card: the plot stretches, labels stay HTML so they are never
      distorted by the SVG scaling. */
+  .factions {
+    gap: 6px;
+    justify-content: center;
+  }
+
+  .faction-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+  }
+
+  .faction-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex: 0 0 auto;
+  }
+
+  .faction-bar {
+    display: flex;
+    height: 6px;
+    margin-top: 4px;
+    border-radius: 3px;
+    overflow: hidden;
+    background: rgba(38, 48, 64, 0.8);
+  }
+
+  .faction-seg {
+    display: block;
+    height: 100%;
+  }
+
+  .faction-name {
+    flex: 1 1 auto;
+    color: var(--text-dim);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .plot-wrap {
     display: flex;
     gap: 8px;
