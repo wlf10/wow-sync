@@ -217,7 +217,7 @@
         Приложение ищет каталоги вида
         <code>&lt;установка&gt;/&lt;флейвор&gt;/WTF/Account/&lt;аккаунт&gt;/SavedVariables</code>.
         Если игра стоит в необычном месте, укажите корни через переменную окружения
-        <code>WOWSYNC_ROOTS</code>: на macOS и Linux пути разделяются
+        <code>WOWREALMPULSE_ROOTS</code>: на macOS и Linux пути разделяются
         <code>:</code>, на Windows — <code>;</code>.
       </p>
     </section>

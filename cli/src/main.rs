@@ -1,4 +1,4 @@
-//! wowsync — консольная оболочка над wowsync-core.
+//! wowrealmpulse — консольная оболочка над wowrealmpulse-core.
 //!
 //! Та же логика, что будет в GUI: найти клиент, отправить SV, запомнить sha.
 //! CLI существует не «для галочки»: на нём проверяется заливка до того, как
@@ -7,30 +7,30 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use wowsync_core::discovery::{self, Client};
-use wowsync_core::state::{self, Store, UploadRecord};
-use wowsync_core::upload::{Outcome, Uploader, DEFAULT_SITE};
+use wowrealmpulse_core::discovery::{self, Client};
+use wowrealmpulse_core::state::{self, Store, UploadRecord};
+use wowrealmpulse_core::upload::{Outcome, Uploader, DEFAULT_SITE};
 
 const HELP: &str = "\
-wowsync — выгрузка SavedVariables NearbySpy на foragerstats.com
+wowrealmpulse — выгрузка SavedVariables NearbySpy на foragerstats.com
 
-  wowsync scan [--json]          найти клиенты WoW и их SavedVariables
-  wowsync upload [--file PATH] [--site URL] [--force]
+  wowrealmpulse scan [--json]          найти клиенты WoW и их SavedVariables
+  wowrealmpulse upload [--file PATH] [--site URL] [--force]
                                  отправить один файл (по умолчанию самый свежий)
-  wowsync auto   [--site URL] [--force]
+  wowrealmpulse auto   [--site URL] [--force]
                                  отправить свежие SV всех найденных клиентов
-  wowsync watch  [--interval SEC] [--site URL]
+  wowrealmpulse watch  [--interval SEC] [--site URL]
                                  то же в цикле (по умолчанию 300 с)
-  wowsync history                показать локальную историю отправок
-  wowsync combat [--file PATH] [--key rp_…] [--site URL]
+  wowrealmpulse history                показать локальную историю отправок
+  wowrealmpulse combat [--file PATH] [--key rp_…] [--site URL]
                                  отправить RealmPulse.lua на /api/combat/sv
 
   --site URL   адрес сайта (по умолчанию https://foragerstats.com)
   --force      отправить даже если такой sha256 уже отправлялся
   --key        ключ rp_… для боёв (иначе RP_API_KEY из окружения)
 
-Состояние: WOWSYNC_STATE (по умолчанию каталог данных ОС).
-Поиск:     WOWSYNC_ROOTS (дополнительные корни через ':').
+Состояние: WOWREALMPULSE_STATE (по умолчанию каталог данных ОС).
+Поиск:     WOWREALMPULSE_ROOTS (дополнительные корни через ':').
 ";
 
 fn main() -> ExitCode {
@@ -130,7 +130,7 @@ fn cmd_scan(json: bool) -> Result<(), String> {
     }
     if clients.is_empty() {
         println!("клиенты WoW не найдены.");
-        println!("подсказка: укажите каталог игры через WOWSYNC_ROOTS=/путь");
+        println!("подсказка: укажите каталог игры через WOWREALMPULSE_ROOTS=/путь");
         return Ok(());
     }
     for c in &clients {
@@ -211,7 +211,7 @@ fn cmd_watch(opts: &Opts) -> Result<(), String> {
 
 /// Отправка боёв RealmPulse: путь необязателен (по умолчанию самый свежий
 /// файл), ключ — из `--key`, иначе из RP_API_KEY (то же имя, что у старого
-/// upload_combat.py) или WOWSYNC_COMBAT_KEY.
+/// upload_combat.py) или WOWREALMPULSE_COMBAT_KEY.
 fn cmd_combat(opts: &Opts) -> Result<(), String> {
     let path = match &opts.file {
         Some(p) => p.clone(),
@@ -230,11 +230,11 @@ fn cmd_combat(opts: &Opts) -> Result<(), String> {
         .key
         .clone()
         .or_else(|| std::env::var("RP_API_KEY").ok())
-        .or_else(|| std::env::var("WOWSYNC_COMBAT_KEY").ok())
+        .or_else(|| std::env::var("WOWREALMPULSE_COMBAT_KEY").ok())
         .unwrap_or_default();
     if !key.trim().starts_with("rp_") {
         return Err(
-            "нужен ключ rp_…: --key, RP_API_KEY или WOWSYNC_COMBAT_KEY (сайт → профиль → API-ключи)"
+            "нужен ключ rp_…: --key, RP_API_KEY или WOWREALMPULSE_COMBAT_KEY (сайт → профиль → API-ключи)"
                 .into(),
         );
     }
@@ -298,7 +298,7 @@ fn send_one(
     store: &mut Store,
 ) -> Result<bool, String> {
     let raw = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let sha = wowsync_core::upload::sha256_hex(&raw);
+    let sha = wowrealmpulse_core::upload::sha256_hex(&raw);
     if !force {
         if let Some(prev) = store.known(&sha) {
             println!(

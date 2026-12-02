@@ -83,13 +83,13 @@ impl Store {
 /// ~/Library/Application Support, Windows %APPDATA%).
 pub fn default_path() -> PathBuf {
     let base = dirs::data_dir().unwrap_or_else(|| PathBuf::from("."));
-    base.join("wowsync").join("state.json")
+    base.join("wowrealmpulse").join("state.json")
 }
 
-/// Путь из окружения или по умолчанию. WOWSYNC_STATE нужен тестам и для
+/// Путь из окружения или по умолчанию. WOWREALMPULSE_STATE нужен тестам и для
 /// нескольких профилей на одной машине.
 pub fn path_from_env() -> PathBuf {
-    match std::env::var_os("WOWSYNC_STATE") {
+    match std::env::var_os("WOWREALMPULSE_STATE") {
         Some(p) => PathBuf::from(p),
         None => default_path(),
     }

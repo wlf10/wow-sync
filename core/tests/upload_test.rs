@@ -9,7 +9,7 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::thread;
 use std::time::Duration;
-use wowsync_core::upload::{sha256_hex, Error, Outcome, Uploader};
+use wowrealmpulse_core::upload::{sha256_hex, Error, Outcome, Uploader};
 
 struct Req {
     head: String,

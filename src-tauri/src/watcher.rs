@@ -15,7 +15,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
-use wowsync_core::discovery;
+use wowrealmpulse_core::discovery;
 
 use crate::{run_upload, AppState};
 
@@ -50,7 +50,7 @@ pub fn age_ru(unix: u64) -> String {
     }
 }
 
-fn newest_nearbyspy() -> Option<wowsync_core::discovery::SvFile> {
+fn newest_nearbyspy() -> Option<wowrealmpulse_core::discovery::SvFile> {
     discovery::discover()
         .into_iter()
         .filter_map(|c| c.nearbyspy)
@@ -101,7 +101,7 @@ pub fn spawn(app: AppHandle) {
                     let _ = app.emit(
                         "watch://tick",
                         Tick {
-                            at: wowsync_core::state::now_unix(),
+                            at: wowrealmpulse_core::state::now_unix(),
                             path: Some(f.path.to_string_lossy().to_string()),
                             modified: Some(f.modified),
                             action,
@@ -112,7 +112,7 @@ pub fn spawn(app: AppHandle) {
                     let _ = app.emit(
                         "watch://tick",
                         Tick {
-                            at: wowsync_core::state::now_unix(),
+                            at: wowrealmpulse_core::state::now_unix(),
                             path: None,
                             modified: None,
                             action: "idle".into(),

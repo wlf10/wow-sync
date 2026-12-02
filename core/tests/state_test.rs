@@ -2,7 +2,7 @@
 
 use std::fs;
 use tempfile::TempDir;
-use wowsync_core::state::{Store, UploadRecord, KEEP_RECORDS};
+use wowrealmpulse_core::state::{Store, UploadRecord, KEEP_RECORDS};
 
 fn rec(sha: &str, status: &str) -> UploadRecord {
     UploadRecord {

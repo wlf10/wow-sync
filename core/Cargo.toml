@@ -1,5 +1,5 @@
 [package]
-name = "wowsync-core"
+name = "wowrealmpulse-core"
 description = "Find WoW SavedVariables and upload them to foragerstats.com"
 version.workspace = true
 edition.workspace = true

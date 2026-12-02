@@ -1,5 +1,5 @@
 // Форматирование для окна: числа и даты — по-русски, размеры — как в CLI,
-// чтобы вывод в GUI и `wowsync history` читались одинаково.
+// чтобы вывод в GUI и `wowrealmpulse history` читались одинаково.
 
 const nf = new Intl.NumberFormat('ru-RU');
 

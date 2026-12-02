@@ -1,8 +1,9 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "wowsync",
+  "productName": "wowrealmpulse",
+  "mainBinaryName": "wowrealmpulse",
   "version": "0.2.0",
-  "identifier": "com.foragerstats.wowsync",
+  "identifier": "com.foragerstats.wowrealmpulse",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -13,7 +14,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "wowsync — выгрузка SavedVariables",
+        "title": "wowrealmpulse — выгрузка SavedVariables",
         "width": 1000,
         "height": 760,
         "minWidth": 780,

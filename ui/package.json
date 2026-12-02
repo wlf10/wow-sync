@@ -1,9 +1,9 @@
 {
-  "name": "wowsync-ui",
+  "name": "wowrealmpulse-ui",
   "private": true,
   "version": "0.2.0",
   "type": "module",
-  "description": "Интерфейс окна wowsync (Svelte 5 + Vite)",
+  "description": "Интерфейс окна wowrealmpulse (Svelte 5 + Vite)",
   "scripts": {
     "dev": "vite",
     "build": "svelte-check --tsconfig ./tsconfig.json && vite build",

@@ -1,6 +1,6 @@
 [package]
-name = "wowsync-cli"
-description = "Command line front end for wowsync-core"
+name = "wowrealmpulse-cli"
+description = "Command line front end for wowrealmpulse-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,9 +8,9 @@ authors.workspace = true
 repository.workspace = true
 
 [[bin]]
-name = "wowsync"
+name = "wowrealmpulse"
 path = "src/main.rs"
 
 [dependencies]
-wowsync-core = { path = "../core" }
+wowrealmpulse-core = { path = "../core" }
 serde_json = "1.0"

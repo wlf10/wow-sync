@@ -1,7 +1,7 @@
 //! Окно приложения: команды для Svelte-фронта, трей и автослежение.
 //!
-//! Ядро (поиск клиентов, заливка, история) живёт в `wowsync-core` и то же
-//! самое использует `wowsync` CLI. Здесь только оболочка: преобразование
+//! Ядро (поиск клиентов, заливка, история) живёт в `wowrealmpulse-core` и то же
+//! самое использует `wowrealmpulse` CLI. Здесь только оболочка: преобразование
 //! результатов в JSON для окна, события прогресса и жизненный цикл Tauri.
 //!
 //! Почему события, а не возврат значения из команды: заливка большого файла
@@ -22,9 +22,9 @@ use serde::Serialize;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, WindowEvent};
-use wowsync_core::discovery::{self, Client, SvFile};
-use wowsync_core::state::{self, Store, UploadRecord};
-use wowsync_core::upload::{sha256_hex, Outcome, Uploader, MAX_BYTES, POLL_TIMEOUT};
+use wowrealmpulse_core::discovery::{self, Client, SvFile};
+use wowrealmpulse_core::state::{self, Store, UploadRecord};
+use wowrealmpulse_core::upload::{sha256_hex, Outcome, Uploader, MAX_BYTES, POLL_TIMEOUT};
 
 use settings::Settings;
 
@@ -495,7 +495,7 @@ fn paths() -> Paths {
     Paths {
         state: state::path_from_env().to_string_lossy().to_string(),
         settings: settings::path().to_string_lossy().to_string(),
-        site_default: wowsync_core::upload::DEFAULT_SITE.to_string(),
+        site_default: wowrealmpulse_core::upload::DEFAULT_SITE.to_string(),
     }
 }
 
@@ -568,9 +568,9 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let quit = MenuItem::with_id(app, "quit", "Выход", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&open, &upload, &quit])?;
 
-    let mut builder = TrayIconBuilder::with_id("WowsyncTray")
+    let mut builder = TrayIconBuilder::with_id("WowrealmpulseTray")
         .menu(&menu)
-        .tooltip("wowsync — выгрузка SavedVariables")
+        .tooltip("wowrealmpulse — выгрузка SavedVariables")
         // Левая кнопка открывает окно, меню — правая: иначе на Windows
         // привычное «клик по иконке = открыть» не работает.
         .show_menu_on_left_click(false)
@@ -582,13 +582,13 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
                     match upload_newest(&app).await {
                         Ok(r) => notify(
                             &app,
-                            "wowsync: выгрузка завершена",
+                            "wowrealmpulse: выгрузка завершена",
                             &format!(
                                 "{} записей, новых {}",
                                 r.total, r.new_players
                             ),
                         ),
-                        Err(e) => notify(&app, "wowsync: выгрузка не удалась", &e),
+                        Err(e) => notify(&app, "wowrealmpulse: выгрузка не удалась", &e),
                     }
                 });
             }

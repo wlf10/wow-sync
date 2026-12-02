@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::thread::sleep;
 use std::time::Duration;
 use tempfile::TempDir;
-use wowsync_core::discovery::{discover_in, newest_overall, scan_root};
+use wowrealmpulse_core::discovery::{discover_in, newest_overall, scan_root};
 
 fn make_account(root: &Path, flavor: &str, account: &str, files: &[(&str, &str)]) -> PathBuf {
     let sv = root

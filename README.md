@@ -1,4 +1,4 @@
-# wowsync — выгрузка SavedVariables на foragerstats.com
+# wowrealmpulse — выгрузка SavedVariables на foragerstats.com
 
 Кроссплатформенное приложение (macOS / Windows / Linux), которое находит
 установленный клиент World of Warcraft, читает `NearbySpy.lua` из
@@ -22,12 +22,12 @@
 ## Что уже работает (M1)
 
 ```
-wowsync scan                  # найти клиенты и их SavedVariables
-wowsync upload [--file PATH]  # отправить файл (по умолчанию самый свежий NearbySpy)
-wowsync auto                  # отправить свежие SV всех найденных клиентов
-wowsync watch [--interval N]  # то же в цикле
-wowsync combat [--file PATH]  # бои RealmPulse → /api/combat/sv (нужен ключ rp_…)
-wowsync history               # локальная история отправок
+wowrealmpulse scan                  # найти клиенты и их SavedVariables
+wowrealmpulse upload [--file PATH]  # отправить файл (по умолчанию самый свежий NearbySpy)
+wowrealmpulse auto                  # отправить свежие SV всех найденных клиентов
+wowrealmpulse watch [--interval N]  # то же в цикле
+wowrealmpulse combat [--file PATH]  # бои RealmPulse → /api/combat/sv (нужен ключ rp_…)
+wowrealmpulse history               # локальная история отправок
 ```
 
 Проверено на живом сервере: файл 3.2 МБ → `done`, 10 243 записи (10 157
@@ -42,8 +42,8 @@ API-ключи): по ключу определяется владелец за�
 счётчиками `runs / runs_new / runs_skipped / encounters / entries / spells`,
 опрашивать нечего — файл боёв маленький.
 
-`wowsync combat` берёт ключ из `--key`, иначе из `RP_API_KEY`
-(то же имя, что у старого `upload_combat.py`), иначе из `WOWSYNC_COMBAT_KEY`.
+`wowrealmpulse combat` берёт ключ из `--key`, иначе из `RP_API_KEY`
+(то же имя, что у старого `upload_combat.py`), иначе из `WOWREALMPULSE_COMBAT_KEY`.
 В окне ключ вводится в настройках, кнопка «Выгрузить бои» появляется у файла
 `RealmPulse.lua`; автослежение по-прежнему отправляет только NearbySpy.
 
@@ -85,8 +85,8 @@ CLI либо убрать переменные, либо добавить сай
 Переопределение для тестов и нестандартных установок:
 
 ```
-WOWSYNC_ROOTS="/путь/к/World of Warcraft"   # несколько — через ':' (';' в Windows)
-WOWSYNC_STATE=/путь/state.json              # где хранить историю
+WOWREALMPULSE_ROOTS="/путь/к/World of Warcraft"   # несколько — через ':' (';' в Windows)
+WOWREALMPULSE_STATE=/путь/state.json              # где хранить историю
 ```
 
 ## Сборка
@@ -97,7 +97,7 @@ cargo build --release
 cargo test
 ```
 
-Бинарь: `target/release/wowsync`. Кросс-компиляции нет — каждая ОС собирается
+Бинарь: `target/release/wowrealmpulse`. Кросс-компиляции нет — каждая ОС собирается
 на своей (для Tauri-оболочки это же ограничение даёт CI-матрица).
 
 ## Окно (M2): Tauri 2 + Svelte 5
@@ -151,10 +151,10 @@ RealmPulse в окне помечен «канал в разработке».
 
 ```
 desktop/
-├── core/            # wowsync-core: discovery, upload, state
+├── core/            # wowrealmpulse-core: discovery, upload, state
 │   ├── src/
 │   └── tests/       # 19 тестов: дерево клиентов, история, живой HTTP-стаб
-├── cli/             # wowsync-cli: подкоманды scan/upload/auto/watch/history
+├── cli/             # wowrealmpulse-cli: подкоманды scan/upload/auto/watch/history
 ├── src-tauri/       # окно Tauri 2: команды, трей, автослежение
 └── ui/              # Svelte 5 + TypeScript + Vite
 ```

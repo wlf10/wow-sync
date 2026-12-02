@@ -104,14 +104,14 @@ jobs:
           # ничего не выпускает. Черновик, чтобы релиз не выглядел готовым
           # раньше, чем проверены все три платформы.
           tagName: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}
-          releaseName: ${{ startsWith(github.ref, 'refs/tags/v') && format('wowsync {0}', github.ref_name) || '' }}
+          releaseName: ${{ startsWith(github.ref, 'refs/tags/v') && format('wowrealmpulse {0}', github.ref_name) || '' }}
           releaseDraft: true
           prerelease: false
 
       - name: Артефакты
         uses: actions/upload-artifact@v4
         with:
-          name: wowsync-${{ matrix.label }}
+          name: wowrealmpulse-${{ matrix.label }}
           # ** — потому что universal-сборка кладёт бандлы в
           # target/universal-apple-darwin/release/bundle, а обычная — в
           # target/release/bundle.

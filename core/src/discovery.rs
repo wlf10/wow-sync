@@ -61,7 +61,7 @@ pub fn default_roots() -> Vec<PathBuf> {
 
     // Явный список через переменную окружения: разделитель ':' на unix,
     // ';' на Windows (там двоеточие — часть пути).
-    if let Some(raw) = std::env::var_os("WOWSYNC_ROOTS") {
+    if let Some(raw) = std::env::var_os("WOWREALMPULSE_ROOTS") {
         let sep = if cfg!(windows) { ';' } else { ':' };
         for part in raw.to_string_lossy().split(sep) {
             if !part.trim().is_empty() {

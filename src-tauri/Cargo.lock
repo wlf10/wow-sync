@@ -4826,7 +4826,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 
 [[package]]
-name = "wowsync-core"
+name = "wowrealmpulse-core"
 version = "0.1.0"
 dependencies = [
  "dirs 7.0.0",
@@ -4839,7 +4839,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "wowsync-desktop"
+name = "wowrealmpulse-desktop"
 version = "0.2.0"
 dependencies = [
  "serde",
@@ -4849,7 +4849,7 @@ dependencies = [
  "tauri-plugin-autostart",
  "tauri-plugin-notification",
  "tauri-plugin-single-instance",
- "wowsync-core",
+ "wowrealmpulse-core",
 ]
 
 [[package]]

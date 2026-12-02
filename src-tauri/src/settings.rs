@@ -1,7 +1,7 @@
 //! Настройки оболочки: сайт, автослежение, интервал, ключ боевого канала.
 //!
-//! Лежат рядом с state.json (`…/wowsync/settings.json`), а не в реестре и не
-//! в конфиге Tauri: путь считается ядром через WOWSYNC_STATE, поэтому GUI и
+//! Лежат рядом с state.json (`…/wowrealmpulse/settings.json`), а не в реестре и не
+//! в конфиге Tauri: путь считается ядром через WOWREALMPULSE_STATE, поэтому GUI и
 //! CLI видят один и тот же набор данных и тесты могут подменить каталог.
 //!
 //! Ключ `rp_…` используется боевым каналом: файл RealmPulse.lua уходит на
@@ -10,8 +10,8 @@
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
-use wowsync_core::state;
-use wowsync_core::upload::DEFAULT_SITE;
+use wowrealmpulse_core::state;
+use wowrealmpulse_core::upload::DEFAULT_SITE;
 
 /// Ниже 30 с опрос бессмыслен: SV пишется только на логауте/reload.
 pub const MIN_INTERVAL: u64 = 30;
@@ -90,7 +90,7 @@ mod tests {
     use super::*;
     use std::sync::Mutex;
 
-    /// WOWSYNC_STATE — переменная процесса, поэтому тесты, которые её трогают,
+    /// WOWREALMPULSE_STATE — переменная процесса, поэтому тесты, которые её трогают,
     /// идут по одному: иначе они перетирают каталог друг друга.
     static ENV_LOCK: Mutex<()> = Mutex::new(());
 
@@ -126,9 +126,9 @@ mod tests {
     #[test]
     fn save_load_roundtrip_next_to_state() {
         let _guard = ENV_LOCK.lock().unwrap();
-        let dir = std::env::temp_dir().join(format!("wowsync-settings-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("wowrealmpulse-settings-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        std::env::set_var("WOWSYNC_STATE", dir.join("state.json"));
+        std::env::set_var("WOWREALMPULSE_STATE", dir.join("state.json"));
 
         let mut s = Settings::default();
         s.site = "https://example.test".into();
@@ -145,7 +145,7 @@ mod tests {
         assert_eq!(back.api_key, "rp_test");
         assert!(path().ends_with("settings.json"));
 
-        std::env::remove_var("WOWSYNC_STATE");
+        std::env::remove_var("WOWREALMPULSE_STATE");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

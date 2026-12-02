@@ -1,4 +1,4 @@
-// Типы повторяют serde-представление структур из src-tauri (и wowsync-core).
+// Типы повторяют serde-представление структур из src-tauri (и wowrealmpulse-core).
 // Поля snake_case — не оплошность: JSON приходит именно таким, переименование
 // в camelCase потребовало бы serde(rename_all) на каждой структуре.
 

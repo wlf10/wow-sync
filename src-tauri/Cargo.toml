@@ -1,5 +1,5 @@
 [package]
-name = "wowsync-desktop"
+name = "wowrealmpulse-desktop"
 description = "Окно выгрузки SavedVariables на foragerstats.com"
 version = "0.2.0"
 edition = "2021"
@@ -14,12 +14,12 @@ repository = "https://github.com/wlf10/wow-sync"
 # Имя бинаря совпадает с productName в tauri.conf.json: иначе установщик
 # ищет не тот файл, и «собралось» не значит «запустилось».
 [[bin]]
-name = "wowsync"
+name = "wowrealmpulse"
 path = "src/main.rs"
 
 [lib]
 # Имя без дефисов: его ждёт main.rs и мобильные цель-обёртки Tauri.
-name = "wowsync_desktop_lib"
+name = "wowrealmpulse_desktop_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
@@ -33,7 +33,7 @@ tauri-plugin-notification = "2.8"
 tauri-plugin-single-instance = "2.5"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-wowsync-core = { path = "../core" }
+wowrealmpulse-core = { path = "../core" }
 
 [features]
 # Без этой фичи сборка считается РАЗРАБОТЧЕСКОЙ: tauri-macros берёт признак

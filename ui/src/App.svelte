@@ -35,9 +35,9 @@
 <div class="shell">
   <header class="topbar">
     <div class="brand">
-      <span class="logo">ws</span>
+      <span class="logo">wrp</span>
       <span>
-        <strong>wowsync</strong>
+        <strong>wowrealmpulse</strong>
         <span class="muted small"> — выгрузка SavedVariables</span>
       </span>
     </div>

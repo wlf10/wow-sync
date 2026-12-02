@@ -1,5 +1,5 @@
 {
-  "name": "wowsync-desktop",
+  "name": "wowrealmpulse-desktop",
   "private": true,
   "version": "0.2.0",
   "description": "Сборочная обвязка Tauri (сам интерфейс — в ui/)",

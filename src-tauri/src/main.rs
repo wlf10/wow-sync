@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    wowsync_desktop_lib::run()
+    wowrealmpulse_desktop_lib::run()
 }
