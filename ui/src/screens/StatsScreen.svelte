@@ -4,12 +4,7 @@
   // caches for a minute, so a manual refresh is cheap.
   import { onMount } from 'svelte';
   import { api, isTauri } from '../lib/api';
-  import {
-    cachedStats,
-    rememberStats,
-    statsAgeMs,
-    statsAreFresh
-  } from '../lib/statsCache';
+  import { cachedStats, rememberStats, statsAreFresh } from '../lib/statsCache';
   import { fmtNumber } from '../lib/format';
   import type { Kv, Stats } from '../lib/types';
 
@@ -21,8 +16,6 @@
   // switch was the actual complaint: a cold site cache answers in ~4 s.
   const initial = cachedStats();
   let stats = $state<Stats | null>(initial);
-  let loading = $state(initial === null);
-  let refreshing = $state(false);
   let error = $state<string | null>(null);
 
   // Class tokens come from the game client; the window speaks Russian.
@@ -75,23 +68,8 @@
     }
   }
 
-  /** "5 мин назад" — the snapshot's age, not the site's update time. */
-  function ageLabel(): string {
-    const ms = statsAgeMs();
-    if (ms === Number.MAX_SAFE_INTEGER) return '';
-    const minutes = Math.floor(ms / 60000);
-    if (minutes < 1) return 'только что';
-    return `${minutes} мин назад`;
-  }
-
   async function load() {
-    if (!isTauri()) {
-      loading = false;
-      return;
-    }
-    // With data already on screen the refresh must not blank it out.
-    if (stats) refreshing = true;
-    else loading = true;
+    if (!isTauri()) return;
     error = null;
     try {
       const fresh = await api.stats(zoneHint());
@@ -101,9 +79,6 @@
       // A failed refresh keeps the previous numbers visible: stale data with a
       // visible error beats an empty screen.
       error = String(e);
-    } finally {
-      loading = false;
-      refreshing = false;
     }
   }
 
@@ -134,23 +109,6 @@
 </script>
 
 <div class="stack">
-  <div class="head">
-    <div>
-      <h1>Статистика сервера</h1>
-      <p class="muted small">
-        {#if stats}
-          Данные обновлены {new Date(stats.generated_at * 1000).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })} ({ageLabel()}){#if refreshing} · обновляется…{/if}
-        {:else}
-          Те же агрегаты, что на сайте и в окне аддона
-        {/if}
-      </p>
-    </div>
-    <button onclick={load} disabled={loading || refreshing}>
-      {#if loading || refreshing}<span class="spinner"></span>{/if}
-      Обновить
-    </button>
-  </div>
-
   {#if error}
     <section class="card error">
       <p>
@@ -289,27 +247,10 @@
     max-width: 900px;
   }
 
-  .head {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 12px;
-  }
-
-  h1 {
-    margin: 0;
-    font-size: 18px;
-    font-weight: 600;
-  }
-
   h2 {
     margin: 0 0 8px;
     font-size: 14px;
     font-weight: 600;
-  }
-
-  .head p {
-    margin: 2px 0 0;
   }
 
   .totals {
