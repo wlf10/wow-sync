@@ -316,16 +316,17 @@
             <span class="num">{fmtNumber(f.count)}</span>
           </div>
         {/each}
-        <div class="faction-bar">
+        <!-- Та же разметка, что у классов: один набор стилей на оба стека. -->
+        <span class="bar stacked faction-bar">
           {#each stats.factions as f (f.name)}
             <span
-              class="faction-seg"
+              class="fill"
               style="width: {pct(f.count, factionsTotal)}%; background: {f.name === 'Horde'
                 ? 'var(--err)'
                 : 'var(--accent)'}"
             ></span>
           {/each}
-        </div>
+        </span>
       </div>
     </section>
 
@@ -431,6 +432,12 @@
     display: flex;
   }
 
+  /* Сегменты стека без собственного радиуса: скругляется только сама полоса
+     (.bar), иначе каждый кусок читается как отдельная полоска. */
+  .bar.stacked .fill {
+    border-radius: 0;
+  }
+
   .legend {
     display: inline-flex;
     align-items: center;
@@ -523,14 +530,6 @@
     display: flex;
     height: 6px;
     margin-top: 4px;
-    border-radius: 3px;
-    overflow: hidden;
-    background: rgba(38, 48, 64, 0.8);
-  }
-
-  .faction-seg {
-    display: block;
-    height: 100%;
   }
 
   .faction-name {
