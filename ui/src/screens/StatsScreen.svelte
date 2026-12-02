@@ -176,8 +176,9 @@
       </section>
     </div>
 
-    <section class="card">
-      <h2>Уровни</h2>
+    <div class="grid">
+      <section class="card">
+        <h2>Уровни</h2>
       <div class="levels">
         {#each stats.levels as l (l.name)}
           <div class="level" title="{l.name} уровень: {fmtNumber(l.count)}">
@@ -189,13 +190,13 @@
               <span class="level-label">{l.name}</span>
             {/if}
           </div>
-        {/each}
-      </div>
-    </section>
+          {/each}
+        </div>
+      </section>
 
-    {#if stats.online.length > 0}
-      <section class="card">
-        <h2>Онлайн по часам</h2>
+      {#if stats.online.length > 0}
+        <section class="card">
+          <h2>Онлайн по часам</h2>
         <p class="muted small">Уникальные игроки за последние сутки, по часам.</p>
         <div class="hours">
           {#each stats.online as h (h.name)}
@@ -207,9 +208,10 @@
               <span class="hour-label">{h.name}</span>
             </div>
           {/each}
-        </div>
-      </section>
-    {/if}
+          </div>
+        </section>
+      {/if}
+    </div>
 
     {#if stats.prime_heat.length === 7}
       <section class="card">
@@ -240,11 +242,12 @@
 </div>
 
 <style>
+  /* The window is often maximised: the layout has to fill it instead of
+     leaving a narrow column on the left. */
   .stack {
     display: flex;
     flex-direction: column;
     gap: 12px;
-    max-width: 900px;
   }
 
   h2 {
@@ -255,7 +258,7 @@
 
   .totals {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
     gap: 12px;
   }
 
@@ -276,15 +279,17 @@
     color: var(--text);
   }
 
+  /* auto-fit: two columns on a normal window, more when it is stretched. */
   .grid {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
     gap: 12px;
+    align-items: start;
   }
 
   .row {
     display: grid;
-    grid-template-columns: 130px 1fr 70px;
+    grid-template-columns: minmax(110px, 170px) 1fr 72px;
     align-items: center;
     gap: 10px;
     padding: 3px 0;
@@ -381,6 +386,8 @@
     color: var(--text-faint);
   }
 
+  /* Cells keep a fixed height and stretch horizontally instead: on a
+     maximised window the grid fills the card, and the rows stay compact. */
   .heat {
     display: grid;
     grid-template-columns: 28px repeat(24, minmax(0, 1fr));
@@ -396,8 +403,8 @@
   }
 
   .heat-cell {
-    aspect-ratio: 1 / 1;
-    border-radius: 2px;
+    height: 26px;
+    border-radius: 3px;
     background: rgba(38, 48, 64, 0.5);
   }
 
