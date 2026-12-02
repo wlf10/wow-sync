@@ -6,6 +6,9 @@ name: build
 on:
   push:
     branches: [master, main]
+    # Тег — это релиз: установщики уезжают в GitHub Releases, откуда их
+    # скачивает страница /download на сайте. Без тега собираем, но не публикуем.
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -23,10 +26,16 @@ jobs:
           # libwebkit2gtk-4.1-dev (с webkit2gtk 2.36 пакет разделён на 4.0/4.1).
           - os: ubuntu-22.04
             label: linux-x64
+            args: ""
           - os: windows-latest
             label: windows-x64
+            args: ""
+          # universal: один dmg и для Apple Silicon, и для Intel. Отдельный
+          # macos-13 (x64) рано или поздно снимут с раннеров, а сборка двух
+          # целей на arm64-раннере даёт тот же результат без этой зависимости.
           - os: macos-latest
-            label: macos-arm64
+            label: macos-universal
+            args: "--target universal-apple-darwin"
     runs-on: ${{ matrix.os }}
 
     steps:
@@ -45,6 +54,10 @@ jobs:
 
       - name: Rust
         uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust — цели universal-сборки macOS
+        if: matrix.label == 'macos-universal'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
 
       - name: Кэш cargo
         uses: Swatinem/rust-cache@v2
@@ -78,12 +91,24 @@ jobs:
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          args: ${{ matrix.args }}
+          # Публикация только по тегу: пустой tagName → action собирает и
+          # ничего не выпускает. Черновик, чтобы релиз не выглядел готовым
+          # раньше, чем проверены все три платформы.
+          tagName: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}
+          releaseName: ${{ startsWith(github.ref, 'refs/tags/v') && format('wowsync {0}', github.ref_name) || '' }}
+          releaseDraft: true
+          prerelease: false
 
       - name: Артефакты
         uses: actions/upload-artifact@v4
         with:
           name: wowsync-${{ matrix.label }}
+          # ** — потому что universal-сборка кладёт бандлы в
+          # target/universal-apple-darwin/release/bundle, а обычная — в
+          # target/release/bundle.
           path: |
-            src-tauri/target/release/bundle/**
+            src-tauri/target/**/release/bundle/**
           if-no-files-found: warn
           retention-days: 14
