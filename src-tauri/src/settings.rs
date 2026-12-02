@@ -85,3 +85,68 @@ impl Settings {
         fs::rename(&tmp, &p).map_err(|e| format!("не удалось сохранить настройки: {e}"))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Mutex;
+
+    /// WOWSYNC_STATE — переменная процесса, поэтому тесты, которые её трогают,
+    /// идут по одному: иначе они перетирают каталог друг друга.
+    static ENV_LOCK: Mutex<()> = Mutex::new(());
+
+    #[test]
+    fn normalize_keeps_default_site_and_clamps_interval() {
+        let mut s = Settings::default();
+        s.site = "  https://foragerstats.com/  ".into();
+        s.interval_secs = 5;
+        s.normalize().unwrap();
+        assert_eq!(s.site, "https://foragerstats.com");
+        assert_eq!(s.interval_secs, MIN_INTERVAL);
+
+        s.interval_secs = 10 * MAX_INTERVAL;
+        s.normalize().unwrap();
+        assert_eq!(s.interval_secs, MAX_INTERVAL);
+    }
+
+    #[test]
+    fn normalize_rejects_address_without_scheme() {
+        let mut s = Settings::default();
+        s.site = "foragerstats.com".into();
+        assert!(s.normalize().is_err());
+    }
+
+    #[test]
+    fn empty_site_falls_back_to_default() {
+        let mut s = Settings::default();
+        s.site = "   ".into();
+        s.normalize().unwrap();
+        assert_eq!(s.site, DEFAULT_SITE);
+    }
+
+    #[test]
+    fn save_load_roundtrip_next_to_state() {
+        let _guard = ENV_LOCK.lock().unwrap();
+        let dir = std::env::temp_dir().join(format!("wowsync-settings-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::env::set_var("WOWSYNC_STATE", dir.join("state.json"));
+
+        let mut s = Settings::default();
+        s.site = "https://example.test".into();
+        s.auto_upload = false;
+        s.interval_secs = 600;
+        s.api_key = " rp_test ".into();
+        s.normalize().unwrap();
+        s.save().unwrap();
+
+        let back = Settings::load();
+        assert_eq!(back.site, "https://example.test");
+        assert!(!back.auto_upload);
+        assert_eq!(back.interval_secs, 600);
+        assert_eq!(back.api_key, "rp_test");
+        assert!(path().ends_with("settings.json"));
+
+        std::env::remove_var("WOWSYNC_STATE");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
