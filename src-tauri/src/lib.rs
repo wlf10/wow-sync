@@ -579,7 +579,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
 
     let mut builder = TrayIconBuilder::with_id("WowrealmpulseTray")
         .menu(&menu)
-        .tooltip("wowrealmpulse — выгрузка SavedVariables")
+        .tooltip("RealmPulse — выгрузка SavedVariables")
         // The left button opens the window, the menu is on the right: otherwise
         // on Windows the usual "click the icon = open" does not work.
         .show_menu_on_left_click(false)
@@ -591,13 +591,13 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
                     match upload_newest(&app).await {
                         Ok(r) => notify(
                             &app,
-                            "wowrealmpulse: выгрузка завершена",
+                            "RealmPulse: выгрузка завершена",
                             &format!(
                                 "{} записей, новых {}",
                                 r.total, r.new_players
                             ),
                         ),
-                        Err(e) => notify(&app, "wowrealmpulse: выгрузка не удалась", &e),
+                        Err(e) => notify(&app, "RealmPulse: выгрузка не удалась", &e),
                     }
                 });
             }

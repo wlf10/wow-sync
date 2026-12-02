@@ -37,7 +37,7 @@
     <div class="brand">
       <span class="logo">wrp</span>
       <span>
-        <strong>wowrealmpulse</strong>
+        <strong>RealmPulse</strong>
         <span class="muted small"> — выгрузка SavedVariables</span>
       </span>
     </div>

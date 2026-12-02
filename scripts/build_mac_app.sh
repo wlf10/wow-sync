@@ -36,17 +36,20 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/wowrealmpulse"
 cp "$ROOT/src-tauri/icons/icon.icns" "$APP/Contents/Resources/icon.icns" 2>/dev/null || true
 
+# Version comes from tauri.conf.json so the bundle never drifts from the release.
+VERSION=$(python3 -c "import json;print(json.load(open('$ROOT/src-tauri/tauri.conf.json'))['version'])")
+
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>wowrealmpulse</string>
-  <key>CFBundleDisplayName</key><string>wowrealmpulse</string>
+  <key>CFBundleName</key><string>RealmPulse</string>
+  <key>CFBundleDisplayName</key><string>RealmPulse</string>
   <key>CFBundleExecutable</key><string>wowrealmpulse</string>
   <key>CFBundleIdentifier</key><string>com.foragerstats.wowrealmpulse</string>
-  <key>CFBundleVersion</key><string>0.2.0</string>
-  <key>CFBundleShortVersionString</key><string>0.2.0</string>
+  <key>CFBundleVersion</key><string>$VERSION</string>
+  <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleIconFile</key><string>icon.icns</string>
   <key>LSMinimumSystemVersion</key><string>11.0</string>

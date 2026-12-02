@@ -1,7 +1,7 @@
 {
   "name": "wowrealmpulse-ui",
   "private": true,
-  "version": "0.2.1",
+  "version": "0.2.2",
   "type": "module",
   "description": "Window UI for wowrealmpulse (Svelte 5 + Vite)",
   "scripts": {
