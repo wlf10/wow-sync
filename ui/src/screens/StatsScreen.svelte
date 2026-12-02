@@ -102,6 +102,73 @@
   }
 
   const classesMax = $derived(maxOf(stats?.classes ?? []));
+
+  // Hourly online is drawn as the site draws it: a gold line with a soft fill.
+  // Coordinates are normalised to 0..100 so the SVG stretches to any width
+  // without distorting the stroke (vector-effect keeps the line 2px).
+  const onlineMax = $derived(maxOf(stats?.online ?? []));
+
+  /** Bucket key from "01.12 16:00" — day*24+hour, enough to spot gaps. */
+  function bucketKey(name: string): number | null {
+    const m = /^(\d{1,2})\.(\d{1,2})\s+(\d{1,2}):\d{2}$/.exec(name);
+    if (!m) return null;
+    return parseInt(m[1], 10) * 24 + parseInt(m[3], 10);
+  }
+
+  type Segment = { line: string; area: string };
+
+  // A straight line between 18:00 and 21:00 would claim data that was never
+  // collected: those hours simply had no upload. So the curve is split into
+  // segments wherever consecutive buckets are more than an hour apart.
+  const onlineSegments = $derived.by<Segment[]>(() => {
+    const list = stats?.online ?? [];
+    if (list.length === 0 || onlineMax <= 0) return [];
+    const n = list.length;
+    const x = (i: number) => (n <= 1 ? 0 : (i / (n - 1)) * 100);
+    // 3% top padding: the peak sat exactly on the border and the 2px stroke
+    // was clipped by half.
+    const y = (count: number) => 97 - (count / onlineMax) * 94;
+
+    const segments: Segment[] = [];
+    let run: { x: number; y: number }[] = [];
+    const flush = () => {
+      if (run.length === 0) return;
+      if (run.length === 1) {
+        // Одинокая точка: рисуем короткий штрих, иначе её не видно.
+        const p = run[0];
+        segments.push({
+          line: `${(p.x - 0.4).toFixed(2)},${p.y.toFixed(2)} ${(p.x + 0.4).toFixed(2)},${p.y.toFixed(2)}`,
+          area: ''
+        });
+      } else {
+        const line = run.map((p) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' ');
+        const first = run[0];
+        const last = run[run.length - 1];
+        segments.push({
+          line,
+          area: `${first.x.toFixed(2)},100 ${line} ${last.x.toFixed(2)},100`
+        });
+      }
+      run = [];
+    };
+
+    list.forEach((bucket, i) => {
+      const key = bucketKey(bucket.name);
+      const prevKey = i > 0 ? bucketKey(list[i - 1].name) : null;
+      if (i > 0 && key !== null && prevKey !== null && key - prevKey > 1) flush();
+      run.push({ x: x(i), y: y(bucket.count) });
+    });
+    flush();
+    return segments;
+  });
+  /** The site sends bucket names as "01.12 16:00"; the axis needs the hour. */
+  function hourLabel(name: string): string {
+    const m = /(\d{1,2}):\d{2}$/.exec(name);
+    return m ? m[1] : name;
+  }
+
+  // Every nth hour label, so they never collide on a narrow window.
+  const onlineStep = $derived(Math.max(1, Math.ceil((stats?.online.length ?? 0) / 8)));
   const levelsMax = $derived(maxOf(stats?.levels ?? []));
   const factionsTotal = $derived(
     (stats?.factions ?? []).reduce((sum, kv) => sum + kv.count, 0)
@@ -195,21 +262,43 @@
       </section>
 
       {#if stats.online.length > 0}
-        <section class="card">
-          <h2>Онлайн по часам</h2>
-        <p class="muted small">Уникальные игроки за последние сутки, по часам.</p>
-        <div class="hours">
-          {#each stats.online as h (h.name)}
-            <div class="hour" title="{h.name}:00 — {fmtNumber(h.count)}">
-              <span
-                class="hour-fill"
-                style="height: {pct(h.count, maxOf(stats.online))}%"
-              ></span>
-              <span class="hour-label">{h.name}</span>
-            </div>
-          {/each}
+      <section class="card">
+        <h2>
+          Онлайн по часам
+          <span class="muted small">(24 ч, уникальных игроков)</span>
+        </h2>
+        <div class="plot-wrap">
+          <!-- Подписи шкалы отдельной колонкой: абсолютное позиционирование
+               цепляло ноль за границу графика и его не было видно. -->
+          <div class="yaxis">
+            <span>{fmtNumber(onlineMax)}</span>
+            <span>{fmtNumber(Math.round(onlineMax / 2))}</span>
+            <span>0</span>
           </div>
-        </section>
+          <div class="plot">
+            <svg class="plot-svg" viewBox="0 0 100 100" preserveAspectRatio="none">
+              {#each [0, 25, 50, 75, 100] as gy}
+                <line class="grid" x1="0" y1={gy} x2="100" y2={gy} />
+              {/each}
+              {#each onlineSegments as seg, i (i)}
+                {#if seg.area}
+                  <polyline class="area" points={seg.area} />
+                {/if}
+                <polyline class="line" points={seg.line} />
+              {/each}
+            </svg>
+          </div>
+        </div>
+        <div class="xlabels">
+          {#each stats.online as h, i (h.name)}
+            {#if i % onlineStep === 0 || i === stats.online.length - 1}
+              <span>{hourLabel(h.name)}</span>
+            {:else}
+              <span></span>
+            {/if}
+          {/each}
+        </div>
+      </section>
       {/if}
     </div>
 
@@ -355,35 +444,66 @@
     color: var(--text-faint);
   }
 
-  .hours {
+  /* Chart card: the plot stretches, labels stay HTML so they are never
+     distorted by the SVG scaling. */
+  .plot-wrap {
     display: flex;
-    align-items: flex-end;
-    gap: 4px;
-    height: 110px;
-    padding: 6px 0 18px;
+    gap: 8px;
+    align-items: stretch;
   }
 
-  .hour {
-    position: relative;
-    flex: 1 1 0;
-    height: 100%;
+  .yaxis {
     display: flex;
-    align-items: flex-end;
-    justify-content: center;
-  }
-
-  .hour-fill {
-    width: 100%;
-    min-height: 1px;
-    border-radius: 2px 2px 0 0;
-    background: var(--ok);
-  }
-
-  .hour-label {
-    position: absolute;
-    bottom: -16px;
+    flex-direction: column;
+    justify-content: space-between;
+    min-width: 44px;
+    padding-bottom: 1px;
     font-size: 10px;
     color: var(--text-faint);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+
+  .plot {
+    flex: 1 1 auto;
+    height: 180px;
+    border-left: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .plot-svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .grid {
+    stroke: rgba(255, 255, 255, 0.06);
+    stroke-width: 1;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .line {
+    fill: none;
+    stroke: #f0b90b;
+    stroke-width: 2;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .area {
+    fill: rgba(240, 185, 11, 0.15);
+    stroke: none;
+  }
+
+  .xlabels {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 4px;
+    font-size: 10px;
+    color: var(--text-faint);
+    font-variant-numeric: tabular-nums;
   }
 
   /* Cells keep a fixed height and stretch horizontally instead: on a
