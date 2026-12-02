@@ -1,0 +1,15 @@
+{
+  "name": "wowsync-desktop",
+  "private": true,
+  "version": "0.2.0",
+  "description": "Сборочная обвязка Tauri (сам интерфейс — в ui/)",
+  "scripts": {
+    "tauri": "tauri",
+    "dev": "npm --prefix ui run dev",
+    "build:ui": "npm --prefix ui run build",
+    "check:ui": "npm --prefix ui run check"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0"
+  }
+}

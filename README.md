@@ -76,6 +76,53 @@ cargo test
 Бинарь: `target/release/wowsync`. Кросс-компиляции нет — каждая ОС собирается
 на своей (для Tauri-оболочки это же ограничение даёт CI-матрица).
 
+## Окно (M2): Tauri 2 + Svelte 5
+
+То же ядро, но с интерфейсом: найдённые клиенты, кнопка «Выгрузить»,
+прогресс по стадиям, история отправок и настройки. Трей-иконка с пунктами
+«Открыть», «Выгрузить сейчас», «Выход»; автослежение опрашивает mtime раз в
+N секунд и выгружает изменившийся `NearbySpy.lua`.
+
+```
+src-tauri/          # окно: команды, трей, слежение (свой cargo-workspace)
+├── src/lib.rs      # scan_clients / upload / history / settings_*
+├── src/settings.rs # settings.json рядом с state.json
+├── src/watcher.rs  # опрос mtime в отдельном потоке
+└── tauri.conf.json # beforeBuildCommand → ui/ (npm run build:ui)
+ui/                 # интерфейс: Svelte 5 (runes) + TypeScript + Vite
+├── src/screens/    # «Статус» и «Настройки»
+└── src/lib/        # типы serde-структур, обёртки invoke/listen, форматтеры
+```
+
+Почему `src-tauri` вне корневого workspace: ему нужны системные библиотеки
+WebView (webkit2gtk/gtk). Иначе `cargo test` в корне падал бы на линковке GUI,
+хотя ядро и CLI от него не зависят.
+
+Сборка и проверки:
+
+```
+npm install && npm install --prefix ui
+npm run build:ui            # svelte-check + vite build → ui/dist
+
+# Linux: нужен webkit2gtk-4.1; без этих пакетов cargo check для окна не пройдёт
+sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev \
+                 libayatana-appindicator3-dev librsvg2-dev patchelf
+cd src-tauri && cargo check
+
+npm run tauri dev           # окно с горячей перезагрузкой фронта
+npm run tauri build         # установщики в src-tauri/target/release/bundle
+```
+
+Ядро и CLI по-прежнему проверяются без GUI: `cargo test --workspace` в корне.
+CI (`.github/workflows/build.yml`) собирает окно на ubuntu-22.04,
+windows-latest и macos-latest через `tauri-apps/tauri-action` и складывает
+бандлы в артефакты.
+
+Настройки окна — `settings.json` в каталоге данных ОС (рядом с `state.json`):
+адрес сайта, автослежение, интервал, ключ `rp_…`. Ключ пока только хранится:
+файловый канал боёв (`docs/combat-file-channel.md`) не готов, поэтому
+RealmPulse в окне помечен «канал в разработке».
+
 ## Состав
 
 ```
@@ -83,9 +130,10 @@ desktop/
 ├── core/            # wowsync-core: discovery, upload, state
 │   ├── src/
 │   └── tests/       # 19 тестов: дерево клиентов, история, живой HTTP-стаб
-└── cli/             # wowsync-cli: подкоманды scan/upload/auto/watch/history
+├── cli/             # wowsync-cli: подкоманды scan/upload/auto/watch/history
+├── src-tauri/       # окно Tauri 2: команды, трей, автослежение
+└── ui/              # Svelte 5 + TypeScript + Vite
 ```
 
-Дальше по плану: Tauri 2 + Svelte-оболочка (M2), файловый канал для боёв
-(M1b), CI-матрица трёх ОС и установщики в GitHub Releases + страница
-`/download` на сайте (M3).
+Дальше по плану: файловый канал для боёв (M1b), установщики в GitHub Releases
+и страница `/download` на сайте (M3).
