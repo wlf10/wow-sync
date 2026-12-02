@@ -108,59 +108,54 @@
   // without distorting the stroke (vector-effect keeps the line 2px).
   const onlineMax = $derived(maxOf(stats?.online ?? []));
 
-  /** Bucket key from "01.12 16:00" — day*24+hour, enough to spot gaps. */
-  function bucketKey(name: string): number | null {
-    const m = /^(\d{1,2})\.(\d{1,2})\s+(\d{1,2}):\d{2}$/.exec(name);
-    if (!m) return null;
-    return parseInt(m[1], 10) * 24 + parseInt(m[3], 10);
-  }
+  type Curve = { line: string; area: string };
 
-  type Segment = { line: string; area: string };
-
-  // A straight line between 18:00 and 21:00 would claim data that was never
-  // collected: those hours simply had no upload. So the curve is split into
-  // segments wherever consecutive buckets are more than an hour apart.
-  const onlineSegments = $derived.by<Segment[]>(() => {
+  // Chart.js draws this chart with tension .3: a smooth line through every
+  // point, no breaks. Reproduced as a Catmull-Rom spline converted to cubic
+  // beziers — the same shape without pulling Chart.js into the bundle.
+  const onlineCurve = $derived.by<Curve>(() => {
     const list = stats?.online ?? [];
-    if (list.length === 0 || onlineMax <= 0) return [];
+    if (list.length === 0 || onlineMax <= 0) return { line: '', area: '' };
     const n = list.length;
-    const x = (i: number) => (n <= 1 ? 0 : (i / (n - 1)) * 100);
-    // 3% top padding: the peak sat exactly on the border and the 2px stroke
-    // was clipped by half.
-    const y = (count: number) => 97 - (count / onlineMax) * 94;
+    const pts = list.map((bucket, i) => ({
+      x: n <= 1 ? 50 : (i / (n - 1)) * 100,
+      // 3% top padding: the peak sat on the border and the 2px stroke was
+      // clipped by half.
+      y: 97 - (bucket.count / onlineMax) * 94
+    }));
 
-    const segments: Segment[] = [];
-    let run: { x: number; y: number }[] = [];
-    const flush = () => {
-      if (run.length === 0) return;
-      if (run.length === 1) {
-        // Одинокая точка: рисуем короткий штрих, иначе её не видно.
-        const p = run[0];
-        segments.push({
-          line: `${(p.x - 0.4).toFixed(2)},${p.y.toFixed(2)} ${(p.x + 0.4).toFixed(2)},${p.y.toFixed(2)}`,
-          area: ''
-        });
-      } else {
-        const line = run.map((p) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' ');
-        const first = run[0];
-        const last = run[run.length - 1];
-        segments.push({
-          line,
-          area: `${first.x.toFixed(2)},100 ${line} ${last.x.toFixed(2)},100`
-        });
-      }
-      run = [];
+    if (pts.length === 1) {
+      const p = pts[0];
+      return {
+        line: `M ${(p.x - 0.5).toFixed(2)} ${p.y.toFixed(2)} L ${(p.x + 0.5).toFixed(2)} ${p.y.toFixed(2)}`,
+        area: ''
+      };
+    }
+
+    const k = 0.2; // control-point offset, smooth without overshooting the peaks
+    let d = `M ${pts[0].x.toFixed(2)} ${pts[0].y.toFixed(2)}`;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p0 = pts[i - 1] ?? pts[i];
+      const p1 = pts[i];
+      const p2 = pts[i + 1];
+      const p3 = pts[i + 2] ?? p2;
+      const c1x = p1.x + (p2.x - p0.x) * k;
+      const c1y = p1.y + (p2.y - p0.y) * k;
+      const c2x = p2.x - (p3.x - p1.x) * k;
+      const c2y = p2.y - (p3.y - p1.y) * k;
+      d +=
+        ` C ${c1x.toFixed(2)} ${c1y.toFixed(2)}, ${c2x.toFixed(2)} ${c2y.toFixed(2)}, ` +
+        `${p2.x.toFixed(2)} ${p2.y.toFixed(2)}`;
+    }
+
+    const first = pts[0];
+    const last = pts[pts.length - 1];
+    return {
+      line: d,
+      area: `${d} L ${last.x.toFixed(2)} 100 L ${first.x.toFixed(2)} 100 Z`
     };
-
-    list.forEach((bucket, i) => {
-      const key = bucketKey(bucket.name);
-      const prevKey = i > 0 ? bucketKey(list[i - 1].name) : null;
-      if (i > 0 && key !== null && prevKey !== null && key - prevKey > 1) flush();
-      run.push({ x: x(i), y: y(bucket.count) });
-    });
-    flush();
-    return segments;
   });
+
   /** The site sends bucket names as "01.12 16:00"; the axis needs the hour. */
   function hourLabel(name: string): string {
     const m = /(\d{1,2}):\d{2}$/.exec(name);
@@ -195,6 +190,44 @@
   {#if !stats}
     <p class="muted small">Загрузка…</p>
   {:else}
+    {#if stats.online.length > 0}
+    <section class="card">
+      <h2>
+        Онлайн по часам
+        <span class="muted small">(24 ч, уникальных игроков)</span>
+      </h2>
+      <div class="plot-wrap">
+        <!-- Подписи шкалы отдельной колонкой: абсолютное позиционирование
+             цепляло ноль за границу графика и его не было видно. -->
+        <div class="yaxis">
+          <span>{fmtNumber(onlineMax)}</span>
+          <span>{fmtNumber(Math.round(onlineMax / 2))}</span>
+          <span>0</span>
+        </div>
+        <div class="plot">
+          <svg class="plot-svg" viewBox="0 0 100 100" preserveAspectRatio="none">
+            {#each [0, 25, 50, 75, 100] as gy}
+              <line class="grid" x1="0" y1={gy} x2="100" y2={gy} />
+            {/each}
+            {#if onlineCurve.area}
+              <path class="area" d={onlineCurve.area} />
+            {/if}
+            <path class="line" d={onlineCurve.line} />
+          </svg>
+        </div>
+      </div>
+      <div class="xlabels">
+        {#each stats.online as h, i (h.name)}
+          {#if i % onlineStep === 0 || i === stats.online.length - 1}
+            <span>{hourLabel(h.name)}</span>
+          {:else}
+            <span></span>
+          {/if}
+        {/each}
+      </div>
+    </section>
+    {/if}
+
     <section class="totals">
       <div class="total">
         <span class="value">{fmtNumber(stats.total)}</span>
@@ -261,45 +294,6 @@
         </div>
       </section>
 
-      {#if stats.online.length > 0}
-      <section class="card">
-        <h2>
-          Онлайн по часам
-          <span class="muted small">(24 ч, уникальных игроков)</span>
-        </h2>
-        <div class="plot-wrap">
-          <!-- Подписи шкалы отдельной колонкой: абсолютное позиционирование
-               цепляло ноль за границу графика и его не было видно. -->
-          <div class="yaxis">
-            <span>{fmtNumber(onlineMax)}</span>
-            <span>{fmtNumber(Math.round(onlineMax / 2))}</span>
-            <span>0</span>
-          </div>
-          <div class="plot">
-            <svg class="plot-svg" viewBox="0 0 100 100" preserveAspectRatio="none">
-              {#each [0, 25, 50, 75, 100] as gy}
-                <line class="grid" x1="0" y1={gy} x2="100" y2={gy} />
-              {/each}
-              {#each onlineSegments as seg, i (i)}
-                {#if seg.area}
-                  <polyline class="area" points={seg.area} />
-                {/if}
-                <polyline class="line" points={seg.line} />
-              {/each}
-            </svg>
-          </div>
-        </div>
-        <div class="xlabels">
-          {#each stats.online as h, i (h.name)}
-            {#if i % onlineStep === 0 || i === stats.online.length - 1}
-              <span>{hourLabel(h.name)}</span>
-            {:else}
-              <span></span>
-            {/if}
-          {/each}
-        </div>
-      </section>
-      {/if}
     </div>
 
     {#if stats.prime_heat.length === 7}
