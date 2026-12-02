@@ -1,11 +1,14 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import StatusScreen from './screens/StatusScreen.svelte';
+  import StatsScreen from './screens/StatsScreen.svelte';
   import SettingsScreen from './screens/SettingsScreen.svelte';
   import { api, isTauri, onSettingsChanged } from './lib/api';
   import type { Settings } from './lib/types';
 
-  let tab = $state<'status' | 'settings'>('status');
+  // Stats is the landing tab: uploading is a once-a-day action, looking at the
+  // server is what the window is opened for.
+  let tab = $state<'stats' | 'upload' | 'settings'>('stats');
   let settings = $state<Settings | null>(null);
   let outside = $state(false);
 
@@ -39,16 +42,15 @@
       <strong>RealmPulse</strong>
     </div>
     <nav class="tabs">
-      <button
-        class="tab"
-        class:active={tab === 'status'}
-        onclick={() => (tab = 'status')}>Статус</button
-      >
-      <button
-        class="tab"
-        class:active={tab === 'settings'}
-        onclick={() => (tab = 'settings')}>Настройки</button
-      >
+      <button class="tab" class:active={tab === 'stats'} onclick={() => (tab = 'stats')}>
+        Статистика
+      </button>
+      <button class="tab" class:active={tab === 'upload'} onclick={() => (tab = 'upload')}>
+        Выгрузка
+      </button>
+      <button class="tab" class:active={tab === 'settings'} onclick={() => (tab = 'settings')}>
+        Настройки
+      </button>
     </nav>
   </header>
 
@@ -60,7 +62,9 @@
   {/if}
 
   <main>
-    {#if tab === 'status'}
+    {#if tab === 'stats'}
+      <StatsScreen {settings} />
+    {:else if tab === 'upload'}
       <StatusScreen {settings} />
     {:else}
       <SettingsScreen {settings} onSaved={(s) => (settings = s)} />

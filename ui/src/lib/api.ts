@@ -5,6 +5,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type {
   CombatResult,
+  Stats,
   Paths,
   Progress,
   ScanReport,
@@ -27,6 +28,8 @@ export const api = {
   /** RealmPulse fights: the path is optional, without it the freshest file is used. */
   uploadCombat: (path?: string, site?: string): Promise<CombatResult> =>
     invoke('upload_combat', { path: path ?? null, site: site ?? null }),
+  /** Server aggregates; tz decides how the prime-time grid is bucketed. */
+  stats: (tz?: string): Promise<Stats> => invoke('stats', { tz: tz ?? null }),
   history: (): Promise<UploadRecord[]> => invoke('history'),
   pending: (): Promise<StatusHint> => invoke('pending_upload'),
   paths: (): Promise<Paths> => invoke('paths'),

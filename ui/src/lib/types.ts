@@ -93,3 +93,34 @@ export interface WatchTick {
   action: string; // idle | sent | failed | busy
   message: string | null;
 }
+
+/** One bucket of an aggregate: a class, a faction, an hour, a level. */
+export interface Kv {
+  name: string;
+  count: number;
+}
+
+export interface ClassFaction {
+  class: string;
+  alliance: number;
+  horde: number;
+  other: number;
+  total: number;
+}
+
+/** Server aggregates from GET /api/stats (see site/api_stats.go). */
+export interface Stats {
+  generated_at: number;
+  total: number;
+  today: number;
+  new_today: number;
+  classes: Kv[];
+  class_faction: ClassFaction[];
+  factions: Kv[];
+  races: Kv[];
+  levels: Kv[];
+  /** Unique players per hour over the last 24 hours. */
+  online: Kv[];
+  /** [weekday][hour] for 28 days; weekday 0 = Monday. */
+  prime_heat: number[][];
+}

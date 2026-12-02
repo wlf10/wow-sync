@@ -381,6 +381,19 @@ async fn history() -> Result<Vec<UploadRecord>, String> {
         .map_err(|e| e.to_string())
 }
 
+/// Server statistics for the Stats tab. The site caches the aggregates for a
+/// minute, so refreshing on demand costs nothing; the time zone decides how
+/// the prime-time grid is bucketed.
+#[tauri::command]
+async fn stats(app: AppHandle, tz: Option<String>) -> Result<wowrealmpulse_core::stats::Stats, String> {
+    let site = app.state::<AppState>().settings().site;
+    let tz = tz.unwrap_or_else(|| "UTC".to_string());
+    tauri::async_runtime::spawn_blocking(move || wowrealmpulse_core::stats::fetch(&site, &tz))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+}
+
 /// Result of a combat upload for the window: the counters come from the server
 /// response instead of being computed on the client — RealmPulse.lua is parsed
 /// by the site.
@@ -686,6 +699,7 @@ pub fn run() {
             upload,
             upload_newest_cmd,
             upload_combat,
+            stats,
             history,
             pending_upload,
             paths,
