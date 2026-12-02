@@ -214,7 +214,7 @@ async fn run_upload(
                 watcher::age_ru(prev.uploaded_at)
             );
             emit(app, "skipped", msg.clone(), None);
-            let mut res = UploadResult::from_record(prev, Some(msg));
+            let mut res = UploadResult::from_record(&prev, Some(msg));
             res.status = "skipped".into();
             return Ok(res);
         }
