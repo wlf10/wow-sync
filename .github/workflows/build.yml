@@ -16,15 +16,22 @@ concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
 
+# Без этого создание релиза падает с 403: у репозиториев, созданных после
+# 2023 года, GITHUB_TOKEN по умолчанию read-only, а tauri-action пишет релиз
+# и ассеты от его имени.
+permissions:
+  contents: write
+
 jobs:
   build:
     strategy:
       fail-fast: false
       matrix:
         include:
-          # ubuntu-22.04 — минимальная поддерживаемая версия: в ней есть
-          # libwebkit2gtk-4.1-dev (с webkit2gtk 2.36 пакет разделён на 4.0/4.1).
-          - os: ubuntu-22.04
+          # ubuntu-24.04 — здесь libwebkit2gtk-4.1-dev есть гарантированно.
+          # На 22.04 пакет 4.1 зависит от обновлений репозитория и в части
+          # образов отсутствует: apt падает, и job умирает до сборки.
+          - os: ubuntu-24.04
             label: linux-x64
             args: ""
           - os: windows-latest
