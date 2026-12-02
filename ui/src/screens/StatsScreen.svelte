@@ -4,13 +4,19 @@
   // caches for a minute, so a manual refresh is cheap.
   import { onMount } from 'svelte';
   import { api, isTauri } from '../lib/api';
+  import { cachedStats, rememberStats } from '../lib/statsCache';
   import { fmtNumber } from '../lib/format';
   import type { Kv, Settings, Stats } from '../lib/types';
 
   let { settings }: { settings: Settings | null } = $props();
 
-  let stats = $state<Stats | null>(null);
-  let loading = $state(true);
+  // The last snapshot is shown immediately; the refresh runs silently and only
+  // the small "обновляется…" hint betrays it. A blank "Загрузка…" on every tab
+  // switch was the actual complaint: a cold site cache answers in ~4 s.
+  const initial = cachedStats();
+  let stats = $state<Stats | null>(initial);
+  let loading = $state(initial === null);
+  let refreshing = $state(false);
   let error = $state<string | null>(null);
 
   // Class tokens come from the game client; the window speaks Russian.
@@ -68,14 +74,21 @@
       loading = false;
       return;
     }
-    loading = true;
+    // With data already on screen the refresh must not blank it out.
+    if (stats) refreshing = true;
+    else loading = true;
     error = null;
     try {
-      stats = await api.stats(zoneHint());
+      const fresh = await api.stats(zoneHint());
+      stats = fresh;
+      rememberStats(fresh);
     } catch (e) {
+      // A failed refresh keeps the previous numbers visible: stale data with a
+      // visible error beats an empty screen.
       error = String(e);
     } finally {
       loading = false;
+      refreshing = false;
     }
   }
 
@@ -108,27 +121,35 @@
       <h1>Статистика сервера</h1>
       <p class="muted small">
         {#if stats}
-          Данные сайта {settings?.site ?? ''}, обновлено {new Date(stats.generated_at * 1000).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}
+          Данные сайта {settings?.site ?? ''}, обновлено {new Date(stats.generated_at * 1000).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}{#if refreshing} · обновляется…{/if}
         {:else}
           Те же агрегаты, что на сайте и в окне аддона
         {/if}
       </p>
     </div>
-    <button onclick={load} disabled={loading}>
-      {#if loading}<span class="spinner"></span>{/if}
+    <button onclick={load} disabled={loading || refreshing}>
+      {#if loading || refreshing}<span class="spinner"></span>{/if}
       Обновить
     </button>
   </div>
 
   {#if error}
     <section class="card error">
-      <p>Не удалось получить статистику.</p>
+      <p>
+        {#if stats}
+          Статистика не обновилась — на экране прошлые данные.
+        {:else}
+          Не удалось получить статистику.
+        {/if}
+      </p>
       <p class="muted small">{error}</p>
       <p class="muted small">
         Проверьте адрес сайта в настройках — приложение читает <code>/api/stats</code>.
       </p>
     </section>
-  {:else if !stats}
+  {/if}
+
+  {#if !stats}
     <p class="muted small">Загрузка…</p>
   {:else}
     <section class="totals">
