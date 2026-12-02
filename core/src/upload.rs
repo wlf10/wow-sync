@@ -1,0 +1,275 @@
+//! Отправка SavedVariables на сайт.
+//!
+//! Разбирает файл СЕРВЕР (foragerstats.com, очередь sv_jobs на Go), поэтому
+//! клиенту не нужен парсер Lua: он отдаёт байты и читает статус задания.
+//!
+//! Контракт /api/sv (сверено по site/api_sv.go, 01.12.2026):
+//!   POST multipart/form-data, поле "sv", gzip распознаётся по magic bytes;
+//!   202 {ok, upload_id, sha256, bytes, gzip_input, status, status_url};
+//!   409 duplicate по sha256; 413 too_big (предел 128 МБ); 429 rate_limited
+//!   (6/мин и 10/час на IP);
+//!   GET /api/sv/status?id=&sha256= → queued | running | done | failed
+//!   со счётчиками total / new / updated / skipped.
+
+use crate::state::{now_unix, UploadRecord};
+use serde::Deserialize;
+use std::fmt;
+use std::io::{self, Write};
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+pub const DEFAULT_SITE: &str = "https://foragerstats.com";
+/// svMaxBytes на сервере: 128 МБ. Проверяем локально, чтобы не гнать зря трафик.
+pub const MAX_BYTES: u64 = 128 << 20;
+/// Сколько ждём разбора на сервере. Большой файл разбирается десятками секунд.
+pub const POLL_TIMEOUT: Duration = Duration::from_secs(120);
+const POLL_INTERVAL: Duration = Duration::from_secs(2);
+
+#[derive(Debug)]
+pub enum Error {
+    Io(String),
+    Net(String),
+    TooBig(u64),
+    RateLimited(String),
+    Rejected { code: String, detail: String },
+    Protocol(String),
+    Timeout,
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Error::Io(e) => write!(f, "не удалось прочитать файл: {e}"),
+            Error::Net(e) => write!(f, "сеть: {e}"),
+            Error::TooBig(n) => write!(
+                f,
+                "файл {n} байт больше предела сервера ({} МБ)",
+                MAX_BYTES >> 20
+            ),
+            Error::RateLimited(d) => write!(f, "лимит заливок исчерпан: {d}"),
+            Error::Rejected { code, detail } => write!(f, "сервер отказал ({code}): {detail}"),
+            Error::Protocol(e) => write!(f, "неожиданный ответ сервера: {e}"),
+            Error::Timeout => write!(f, "сервер не закончил разбор за отведённое время"),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+#[derive(Debug, Clone)]
+pub enum Outcome {
+    /// Задание доехало до конца (status внутри записи: "done" или "failed").
+    Done(UploadRecord),
+    /// Такой файл уже залит ранее — лимит не тратим.
+    Duplicate(String),
+}
+
+/// Результат POST /api/sv. 409 — не ошибка транспорта, а «уже принято».
+enum Post {
+    Accepted(Accepted),
+    Duplicate,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Accepted {
+    pub upload_id: i64,
+    #[serde(default)]
+    pub sha256: String,
+    #[serde(default)]
+    pub status: String,
+    #[serde(default)]
+    pub bytes: u64,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct JobStatus {
+    pub upload_id: i64,
+    pub status: String,
+    #[serde(default)]
+    pub total: i64,
+    #[serde(default)]
+    pub new: i64,
+    #[serde(default)]
+    pub updated: i64,
+    #[serde(default)]
+    pub skipped: i64,
+    #[serde(default)]
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ApiError {
+    #[serde(default)]
+    error: String,
+    #[serde(default)]
+    detail: String,
+}
+
+impl JobStatus {
+    pub fn finished(&self) -> bool {
+        matches!(self.status.as_str(), "done" | "failed")
+    }
+}
+
+pub struct Uploader {
+    site: String,
+    agent: ureq::Agent,
+}
+
+impl Uploader {
+    pub fn new(site: &str) -> Uploader {
+        // http_status_as_error(false): 409/413/429 для нас не «ошибка
+        // транспорта», а содержательный ответ с JSON-телом.
+        let agent = ureq::Agent::config_builder()
+            .http_status_as_error(false)
+            .timeout_global(Some(Duration::from_secs(300)))
+            .build()
+            .new_agent();
+        Uploader {
+            site: site.trim().trim_end_matches('/').to_string(),
+            agent,
+        }
+    }
+
+    pub fn site(&self) -> &str {
+        &self.site
+    }
+
+    /// Полный проход: заливка + ожидание результата разбора.
+    pub fn upload_file(&self, path: &Path) -> Result<Outcome, Error> {
+        let raw = std::fs::read(path).map_err(|e| Error::Io(format!("{}: {e}", path.display())))?;
+        let sha = sha256_hex(&raw);
+        self.upload_bytes(path.to_string_lossy().as_ref(), &raw, &sha, POLL_TIMEOUT)
+    }
+
+    /// Заливка уже прочитанных байтов (тестам и оболочке так удобнее).
+    pub fn upload_bytes(
+        &self,
+        filename: &str,
+        raw: &[u8],
+        sha: &str,
+        poll_timeout: Duration,
+    ) -> Result<Outcome, Error> {
+        if raw.len() as u64 > MAX_BYTES {
+            return Err(Error::TooBig(raw.len() as u64));
+        }
+        if raw.is_empty() {
+            return Err(Error::Rejected {
+                code: "empty".into(),
+                detail: "файл пустой".into(),
+            });
+        }
+        let gz = gzip(raw).map_err(|e| Error::Io(format!("gzip: {e}")))?;
+        let accepted = match self.post(filename, &gz, sha)? {
+            // Файл уже принят раньше: разбор шёл (или идёт) в том задании,
+            // повторять нечего и лимит 10/час тратить нельзя.
+            Post::Duplicate => return Ok(Outcome::Duplicate(sha.to_string())),
+            Post::Accepted(a) => a,
+        };
+        let status = self.wait(accepted.upload_id, sha, poll_timeout)?;
+        Ok(Outcome::Done(UploadRecord {
+            sha256: sha.to_string(),
+            file: filename.to_string(),
+            bytes: raw.len() as u64,
+            uploaded_at: now_unix(),
+            status: status.status.clone(),
+            total: status.total,
+            new_players: status.new,
+            updated: status.updated,
+            skipped: status.skipped,
+            // Сервер присылает "error": "" для успешных заданий — это не ошибка.
+            error: status.error.filter(|e| !e.trim().is_empty()),
+        }))
+    }
+
+    fn post(&self, filename: &str, gz: &[u8], sha: &str) -> Result<Post, Error> {
+        let fname = format!("{filename}.gz");
+        let part = ureq::unversioned::multipart::Part::bytes(gz).file_name(&fname);
+        let form = ureq::unversioned::multipart::Form::new().part("sv", part);
+        let url = format!("{}/api/sv", self.site);
+        let mut resp = self
+            .agent
+            .post(&url)
+            .send(form)
+            .map_err(|e| Error::Net(e.to_string()))?;
+        let code = resp.status().as_u16();
+        let body = resp
+            .body_mut()
+            .read_to_string()
+            .map_err(|e| Error::Protocol(e.to_string()))?;
+        match code {
+            200 | 202 => Ok(Post::Accepted(
+                serde_json::from_str::<Accepted>(&body)
+                    .map_err(|e| Error::Protocol(format!("202 без JSON: {e}: {body}")))?,
+            )),
+            409 => {
+                let _ = sha;
+                Ok(Post::Duplicate)
+            }
+            413 => Err(Error::TooBig(gz.len() as u64)),
+            429 => Err(Error::RateLimited(api_error(&body))),
+            _ => Err(Error::Rejected {
+                code: code.to_string(),
+                detail: api_error(&body),
+            }),
+        }
+    }
+
+    /// Опрос задания до терминального статуса. Сервер разбирает файл в
+    /// очереди, поэтому 202 — это «принято», а не «готово».
+    pub fn wait(&self, id: i64, sha: &str, timeout: Duration) -> Result<JobStatus, Error> {
+        let started = Instant::now();
+        loop {
+            let st = self.status(id, sha)?;
+            if st.finished() {
+                return Ok(st);
+            }
+            if started.elapsed() >= timeout {
+                return Err(Error::Timeout);
+            }
+            std::thread::sleep(POLL_INTERVAL);
+        }
+    }
+
+    pub fn status(&self, id: i64, sha: &str) -> Result<JobStatus, Error> {
+        let url = format!("{}/api/sv/status?id={}&sha256={}", self.site, id, sha);
+        let mut resp = self
+            .agent
+            .get(&url)
+            .call()
+            .map_err(|e| Error::Net(e.to_string()))?;
+        let code = resp.status().as_u16();
+        let body = resp
+            .body_mut()
+            .read_to_string()
+            .map_err(|e| Error::Protocol(e.to_string()))?;
+        if code != 200 {
+            return Err(Error::Rejected {
+                code: code.to_string(),
+                detail: api_error(&body),
+            });
+        }
+        serde_json::from_str(&body).map_err(|e| Error::Protocol(format!("статус без JSON: {e}")))
+    }
+}
+
+fn api_error(body: &str) -> String {
+    match serde_json::from_str::<ApiError>(body) {
+        Ok(e) if !e.detail.is_empty() => format!("{}: {}", e.error, e.detail),
+        Ok(e) if !e.error.is_empty() => e.error,
+        _ => body.trim().to_string(),
+    }
+}
+
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    let mut hasher = Sha256::new();
+    hasher.update(bytes);
+    hex::encode(hasher.finalize())
+}
+
+pub fn gzip(bytes: &[u8]) -> io::Result<Vec<u8>> {
+    let mut enc = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    enc.write_all(bytes)?;
+    enc.finish()
+}

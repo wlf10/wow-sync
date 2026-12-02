@@ -1,0 +1,20 @@
+[package]
+name = "wowsync-core"
+description = "Find WoW SavedVariables and upload them to foragerstats.com"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+ureq = { version = "3.5", features = ["multipart"] }
+flate2 = "1.1"
+sha2 = "0.11"
+hex = "0.4"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+dirs = "7.0"
+
+[dev-dependencies]
+tempfile = "3.27"
