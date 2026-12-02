@@ -70,6 +70,8 @@ export interface Settings {
   auto_upload: boolean;
   interval_secs: number;
   api_key: string;
+  /** Extra game folders; the platform defaults are always searched as well. */
+  game_roots: string[];
 }
 
 export interface Paths {

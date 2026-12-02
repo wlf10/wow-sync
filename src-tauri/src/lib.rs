@@ -315,11 +315,19 @@ fn mb(bytes: u64) -> f64 {
     bytes as f64 / (1024.0 * 1024.0)
 }
 
+/// Folders to scan: what the user picked in Settings first, then the platform
+/// defaults. Every discovery path in the app goes through this, so a folder
+/// added in the window is used by the buttons, the tray and auto-watch alike.
+fn discovery_roots(settings: &Settings) -> Vec<PathBuf> {
+    discovery::roots_with(&settings.game_roots)
+}
+
 /// Upload of the freshest NearbySpy. Needed by the tray, by the "Upload now"
 /// button and by auto-watch — all three paths go through one function.
 async fn upload_newest(app: &AppHandle) -> Result<UploadResult, String> {
-    let file = tauri::async_runtime::spawn_blocking(|| {
-        discovery::discover()
+    let roots = discovery_roots(&app.state::<AppState>().settings());
+    let file = tauri::async_runtime::spawn_blocking(move || {
+        discovery::discover_in(&roots)
             .into_iter()
             .filter_map(|c| c.nearbyspy)
             .max_by_key(|f| f.modified)
@@ -331,9 +339,10 @@ async fn upload_newest(app: &AppHandle) -> Result<UploadResult, String> {
 }
 
 #[tauri::command]
-async fn scan_clients() -> Result<ScanReport, String> {
-    tauri::async_runtime::spawn_blocking(|| {
-        let clients = discovery::discover();
+async fn scan_clients(app: AppHandle) -> Result<ScanReport, String> {
+    let roots = discovery_roots(&app.state::<AppState>().settings());
+    tauri::async_runtime::spawn_blocking(move || {
+        let clients = discovery::discover_in(&roots);
         let newest_nearbyspy = clients
             .iter()
             .filter_map(|c| c.nearbyspy.as_ref())
@@ -413,6 +422,8 @@ async fn upload_combat(
         emit(&app, "error", msg, None);
         return Err(msg.to_string());
     }
+    // Roots are taken before `settings.site` is moved into `site` below.
+    let roots = discovery_roots(&settings);
     let site = site
         .map(|s| s.trim().trim_end_matches('/').to_string())
         .filter(|s| !s.is_empty())
@@ -420,16 +431,18 @@ async fn upload_combat(
 
     let path = match path.map(PathBuf::from) {
         Some(p) => p,
-        None => tauri::async_runtime::spawn_blocking(|| {
-            discovery::discover()
-                .into_iter()
-                .filter_map(|c| c.realmpulse)
-                .max_by_key(|f| f.modified)
-        })
-        .await
-        .map_err(|e| e.to_string())?
-        .ok_or("RealmPulse.lua не найден — аддон RealmPulse ещё ничего не записал")?
-        .path,
+        None => {
+            tauri::async_runtime::spawn_blocking(move || {
+                discovery::discover_in(&roots)
+                    .into_iter()
+                    .filter_map(|c| c.realmpulse)
+                    .max_by_key(|f| f.modified)
+            })
+            .await
+            .map_err(|e| e.to_string())?
+            .ok_or("RealmPulse.lua не найден — аддон RealmPulse ещё ничего не записал")?
+            .path
+        }
     };
 
     let name = path.to_string_lossy().to_string();
@@ -524,9 +537,10 @@ struct StatusHint {
 }
 
 #[tauri::command]
-async fn pending_upload() -> Result<StatusHint, String> {
-    tauri::async_runtime::spawn_blocking(|| {
-        let newest = discovery::discover()
+async fn pending_upload(app: AppHandle) -> Result<StatusHint, String> {
+    let roots = discovery_roots(&app.state::<AppState>().settings());
+    tauri::async_runtime::spawn_blocking(move || {
+        let newest = discovery::discover_in(&roots)
             .into_iter()
             .filter_map(|c| c.nearbyspy)
             .max_by_key(|f| f.modified);
@@ -637,6 +651,8 @@ pub fn run() {
             show_main(app);
         }))
         .plugin(tauri_plugin_notification::init())
+        // Folder picker for "where the game is installed" in Settings.
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             // No argument needed: the app already starts into the tray when

@@ -141,6 +141,25 @@ pub fn default_roots() -> Vec<PathBuf> {
     roots
 }
 
+/// Roots for a settings-aware scan: the folders the user picked go first, then
+/// the platform defaults. Extra roots deliberately come first so a manually
+/// chosen install wins over a stale copy somewhere in a default location.
+pub fn roots_with(extra: &[String]) -> Vec<PathBuf> {
+    let mut roots: Vec<PathBuf> = extra
+        .iter()
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+        .collect();
+    roots.extend(default_roots());
+    roots
+}
+
+/// Discovery that also honours the folders configured in the app settings.
+pub fn discover_with(extra: &[String]) -> Vec<Client> {
+    discover_in(&roots_with(extra))
+}
+
 /// Search the standard locations of the current OS.
 pub fn discover() -> Vec<Client> {
     discover_in(&default_roots())

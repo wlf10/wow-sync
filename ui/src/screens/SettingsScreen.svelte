@@ -2,13 +2,20 @@
   import { onMount } from 'svelte';
   import { disable, enable, isEnabled } from '@tauri-apps/plugin-autostart';
   import { isPermissionGranted, requestPermission } from '@tauri-apps/plugin-notification';
+  import { open } from '@tauri-apps/plugin-dialog';
   import { api, isTauri } from '../lib/api';
   import type { Paths, Settings } from '../lib/types';
 
   let { settings, onSaved }: { settings: Settings | null; onSaved: (s: Settings) => void } =
     $props();
 
-  let form = $state<Settings>({ site: '', auto_upload: true, interval_secs: 300, api_key: '' });
+  let form = $state<Settings>({
+    site: '',
+    auto_upload: true,
+    interval_secs: 300,
+    api_key: '',
+    game_roots: []
+  });
   let paths = $state<Paths | null>(null);
   let saving = $state(false);
   let saved = $state<string | null>(null);
@@ -46,6 +53,30 @@
     })();
   });
 
+  /// Folder picker: the game can live on another drive or inside a custom Wine
+  /// prefix, where the default search never looks.
+  async function addGameRoot() {
+    if (!isTauri()) return;
+    error = null;
+    try {
+      const picked = await open({
+        directory: true,
+        multiple: false,
+        title: 'Выберите папку с World of Warcraft'
+      });
+      const path = typeof picked === 'string' ? picked : null;
+      if (path && !form.game_roots.includes(path)) {
+        form.game_roots = [...form.game_roots, path];
+      }
+    } catch (e) {
+      error = `не удалось выбрать папку: ${String(e)}`;
+    }
+  }
+
+  function removeGameRoot(index: number) {
+    form.game_roots = form.game_roots.filter((_, i) => i !== index);
+  }
+
   async function toggleAutostart(next: boolean) {
     if (!isTauri()) return;
     error = null;
@@ -77,6 +108,43 @@
 </script>
 
 <div class="stack">
+  <section class="card">
+    <h2>Где установлена игра</h2>
+    <p class="muted small">
+      По умолчанию RealmPulse ищет клиенты World of Warcraft в стандартных местах
+      macOS, Windows и Linux. Если игра лежит в другом месте — на втором диске, на
+      внешнем накопителе или в своём Wine-префиксе — добавьте её папку сюда: эти
+      пути проверяются первыми.
+    </p>
+
+    {#if form.game_roots.length > 0}
+      <ul class="roots">
+        {#each form.game_roots as root (root)}
+          <li>
+            <code>{root}</code>
+            <button class="ghost" onclick={() => removeGameRoot(form.game_roots.indexOf(root))}>
+              Убрать
+            </button>
+          </li>
+        {/each}
+      </ul>
+    {:else}
+      <p class="muted small empty-roots">
+        Дополнительных папок нет — поиск идёт только по стандартным местам.
+      </p>
+    {/if}
+
+    <div class="actions">
+      <button onclick={addGameRoot} disabled={!isTauri()}>Добавить папку…</button>
+    </div>
+
+    <span class="hint">
+      Подойдёт как папка установки, внутри которой лежат <code>_retail_</code>,
+      <code>_forever_</code> и другие игровые каталоги, так и сам игровой каталог.
+      Изменения применяются после сохранения.
+    </span>
+  </section>
+
   <section class="card">
     <h2>Сайт и автослежение</h2>
     <p class="muted small">Параметры хранятся рядом с историей отправок, в файле settings.json.</p>
@@ -214,6 +282,36 @@
   .field:first-of-type {
     border-top: none;
     padding-top: 0;
+  }
+
+  .roots {
+    list-style: none;
+    margin: 0 0 10px;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .roots li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 6px 8px;
+    border: 1px solid rgba(38, 48, 64, 0.9);
+    border-radius: 6px;
+    background: rgba(20, 26, 36, 0.6);
+  }
+
+  /* Long paths must wrap instead of stretching the card. */
+  .roots code {
+    overflow-wrap: anywhere;
+    font-size: 12px;
+  }
+
+  .empty-roots {
+    margin-bottom: 10px;
   }
 
   label {

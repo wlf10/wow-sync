@@ -20,15 +20,19 @@ pub const MIN_INTERVAL: u64 = 30;
 pub const MAX_INTERVAL: u64 = 86_400;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-// serde(default) at struct level: an old settings.json without the new fields
-// must be readable instead of breaking the window on the first launch after an
-// update.
+// serde(default) at the struct level: an old settings.json without the new
+// fields must still load instead of breaking the window on the first start
+// after an update.
 #[serde(default)]
 pub struct Settings {
     pub site: String,
     pub auto_upload: bool,
     pub interval_secs: u64,
     pub api_key: String,
+    /// Extra folders that may contain a World of Warcraft install. Needed when
+    /// the game lives somewhere the default search does not cover (another
+    /// drive, a custom Wine prefix, an external disk).
+    pub game_roots: Vec<String>,
 }
 
 impl Default for Settings {
@@ -38,6 +42,7 @@ impl Default for Settings {
             auto_upload: true,
             interval_secs: 300,
             api_key: String::new(),
+            game_roots: Vec::new(),
         }
     }
 }
@@ -72,6 +77,17 @@ impl Settings {
         }
         self.interval_secs = self.interval_secs.clamp(MIN_INTERVAL, MAX_INTERVAL);
         self.api_key = self.api_key.trim().to_string();
+        // Game folders: trim, drop blanks and duplicates while keeping the order
+        // the user set. Paths are not validated here on purpose: a folder on a
+        // disconnected drive must not make saving the settings impossible.
+        let mut seen = std::collections::HashSet::new();
+        self.game_roots = self
+            .game_roots
+            .iter()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .filter(|s| seen.insert(s.clone()))
+            .collect();
         Ok(())
     }
 
@@ -109,6 +125,26 @@ mod tests {
         s.interval_secs = 10 * MAX_INTERVAL;
         s.normalize().unwrap();
         assert_eq!(s.interval_secs, MAX_INTERVAL);
+    }
+
+    #[test]
+    fn normalize_cleans_game_roots() {
+        let mut s = Settings::default();
+        s.game_roots = vec![
+            "  /Volumes/T7/games/World of Warcraft ".into(),
+            "".into(),
+            "/Volumes/T7/games/World of Warcraft".into(),
+            "   ".into(),
+            "/mnt/Games/WoW".into(),
+        ];
+        s.normalize().unwrap();
+        assert_eq!(
+            s.game_roots,
+            vec![
+                "/Volumes/T7/games/World of Warcraft".to_string(),
+                "/mnt/Games/WoW".to_string(),
+            ]
+        );
     }
 
     #[test]

@@ -24,6 +24,21 @@
   let note = $state<string | null>(null);
   let offline = $state(!isTauri());
 
+  // A folder added in Settings must take effect immediately: rescan when the
+  // list of game folders changes, but not on the first render (initial refresh
+  // already runs on mount).
+  let lastRoots = $state<string | null>(null);
+  $effect(() => {
+    const key = (settings?.game_roots ?? []).join('|');
+    if (lastRoots === null) {
+      lastRoots = key;
+      return;
+    }
+    if (key === lastRoots) return;
+    lastRoots = key;
+    if (!offline) void refresh();
+  });
+
   function filesOf(client: Client): SvFile[] {
     return [client.nearbyspy, client.realmpulse].filter((f): f is SvFile => f !== null);
   }
@@ -214,11 +229,9 @@
     <section class="card empty">
       <p>Клиенты не найдены.</p>
       <p class="muted small">
-        Приложение ищет каталоги вида
-        <code>&lt;установка&gt;/&lt;флейвор&gt;/WTF/Account/&lt;аккаунт&gt;/SavedVariables</code>.
-        Если игра стоит в необычном месте, укажите корни через переменную окружения
-        <code>WOWREALMPULSE_ROOTS</code>: на macOS и Linux пути разделяются
-        <code>:</code>, на Windows — <code>;</code>.
+        Если игра установлена в нестандартном месте — на другом диске, на внешнем
+        накопителе или в своём Wine-префиксе — укажите её папку в разделе
+        «Настройки», блок «Где установлена игра».
       </p>
     </section>
   {/if}

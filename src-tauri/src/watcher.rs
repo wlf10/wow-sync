@@ -50,8 +50,8 @@ pub fn age_ru(unix: u64) -> String {
     }
 }
 
-fn newest_nearbyspy() -> Option<wowrealmpulse_core::discovery::SvFile> {
-    discovery::discover()
+fn newest_nearbyspy(roots: &[PathBuf]) -> Option<wowrealmpulse_core::discovery::SvFile> {
+    discovery::discover_in(roots)
         .into_iter()
         .filter_map(|c| c.nearbyspy)
         .max_by_key(|f| f.modified)
@@ -71,7 +71,10 @@ pub fn spawn(app: AppHandle) {
             let settings = app.state::<AppState>().settings();
 
             if settings.auto_upload {
-                let file = newest_nearbyspy();
+                // Folders from Settings are re-read every tick, so adding a
+                // game path takes effect without restarting the app.
+                let roots = discovery::roots_with(&settings.game_roots);
+                let file = newest_nearbyspy(&roots);
                 let fresh = match (&file, &seen) {
                     (Some(f), Some((p, m))) => p != &f.path || *m != f.modified,
                     (Some(_), None) => true,
