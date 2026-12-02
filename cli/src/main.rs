@@ -171,7 +171,7 @@ fn cmd_upload(opts: &Opts) -> Result<(), String> {
             newest.path.clone()
         }
     };
-    let mut store = Store::load(&state::path_from_env());
+    let mut store = Store::open(&state::path_from_env());
     send_one(&path, opts.site(), opts.force, &mut store).map(|_| ())
 }
 
@@ -180,7 +180,7 @@ fn cmd_auto(opts: &Opts) -> Result<(), String> {
     if clients.is_empty() {
         return Err("клиенты WoW не найдены".into());
     }
-    let mut store = Store::load(&state::path_from_env());
+    let mut store = Store::open(&state::path_from_env());
     let mut sent = 0usize;
     let mut skipped = 0usize;
     for c in &clients {
@@ -268,13 +268,14 @@ fn cmd_combat(opts: &Opts) -> Result<(), String> {
 
 fn cmd_history() -> Result<(), String> {
     let path = state::path_from_env();
-    let store = Store::load(&path);
+    let store = Store::open(&path);
     println!("история: {}", path.display());
-    if store.uploads.is_empty() {
+    let records = store.recent(wowrealmpulse_core::state::KEEP_RECORDS);
+    if records.is_empty() {
         println!("пока пусто");
         return Ok(());
     }
-    for r in &store.uploads {
+    for r in &records {
         println!(
             "{}  {:<9} {:>9}  total {:<6} new {:<5} upd {:<5} skip {:<5} {}",
             age(r.uploaded_at),
@@ -322,8 +323,7 @@ fn send_one(
         Ok(Outcome::Duplicate(_)) => {
             let mut rec = record(&sha, path, raw.len() as u64, "duplicate");
             rec.error = Some("сервер уже принимал этот файл".into());
-            store.push(rec);
-            save(store)?;
+            store.push(rec)?;
             println!("  уже было на сервере (sha256 совпал) — лимит не потрачен");
             Ok(true)
         }
@@ -335,15 +335,14 @@ fn send_one(
             if let Some(e) = &rec.error {
                 println!("  ошибка сервера: {e}");
             }
-            store.push(rec);
-            save(store)?;
+            store.push(rec)?;
             Ok(true)
         }
         Err(e) => {
             let mut rec = record(&sha, path, raw.len() as u64, "failed");
             rec.error = Some(e.to_string());
-            store.push(rec);
-            let _ = save(store);
+            // The upload failed, but the attempt still belongs in the history.
+            let _ = store.push(rec);
             Err(e.to_string())
         }
     }
@@ -364,11 +363,6 @@ fn record(sha: &str, path: &std::path::Path, bytes: u64, status: &str) -> Upload
     }
 }
 
-fn save(store: &Store) -> Result<(), String> {
-    store
-        .save(&state::path_from_env())
-        .map_err(|e| format!("не удалось сохранить историю: {e}"))
-}
 
 fn human_bytes(n: u64) -> String {
     const KB: f64 = 1024.0;

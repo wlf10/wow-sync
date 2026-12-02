@@ -160,11 +160,6 @@ fn make_record(sha: &str, path: &std::path::Path, bytes: u64, status: &str) -> U
     }
 }
 
-fn save_store(store: &Store) -> Result<(), String> {
-    store
-        .save(&state::path_from_env())
-        .map_err(|e| format!("не удалось сохранить историю: {e}"))
-}
 
 /// Full upload pass. The same function for the button, the tray and the
 /// watcher: otherwise three copies of the "when not to upload" rules would
@@ -211,7 +206,7 @@ async fn run_upload(
     );
 
     let store_path = state::path_from_env();
-    let mut store = Store::load(&store_path);
+    let mut store = Store::open(&store_path);
     if !force {
         if let Some(prev) = store.known(&sha) {
             let msg = format!(
@@ -283,8 +278,7 @@ async fn run_upload(
                 _ => format!("статус сервера: {}", rec.status),
             };
             let result = UploadResult::from_record(&rec, Some(note.clone()));
-            store.push(rec);
-            save_store(&store)?;
+            store.push(rec)?;
             emit(app, "done", note, Some(elapsed));
             Ok(result)
         }
@@ -294,8 +288,7 @@ async fn run_upload(
             let note =
                 "сервер уже принимал этот файл (sha256 совпал) — лимит не потрачен".to_string();
             let result = UploadResult::from_record(&rec, Some(note.clone()));
-            store.push(rec);
-            save_store(&store)?;
+            store.push(rec)?;
             emit(app, "done", note, Some(elapsed));
             Ok(result)
         }
@@ -303,8 +296,8 @@ async fn run_upload(
             let msg = e.to_string();
             let mut rec = make_record(&sha, &path, bytes, "failed");
             rec.error = Some(msg.clone());
-            store.push(rec);
-            let _ = save_store(&store);
+            // The upload failed, but the attempt still belongs in the history.
+            let _ = store.push(rec);
             emit(app, "error", msg.clone(), Some(elapsed));
             Err(msg)
         }
@@ -376,7 +369,9 @@ async fn upload_newest_cmd(app: AppHandle) -> Result<UploadResult, String> {
 
 #[tauri::command]
 async fn history() -> Result<Vec<UploadRecord>, String> {
-    tauri::async_runtime::spawn_blocking(|| Store::load(&state::path_from_env()).uploads)
+    tauri::async_runtime::spawn_blocking(|| {
+        Store::open(&state::path_from_env()).recent(state::KEEP_RECORDS)
+    })
         .await
         .map_err(|e| e.to_string())
 }
@@ -564,10 +559,14 @@ async fn pending_upload(app: AppHandle) -> Result<StatusHint, String> {
                 path: None,
             };
         };
-        let store = Store::load(&state::path_from_env());
+        let store = Store::open(&state::path_from_env());
         // The exact comparison is by sha, but to avoid reading 3 MB on every
         // look at the window we first compare mtime against the last upload.
-        let last_uploaded = store.uploads.first().map(|r| r.uploaded_at).unwrap_or(0);
+        let last_uploaded = store
+            .recent(1)
+            .first()
+            .map(|r| r.uploaded_at)
+            .unwrap_or(0);
         StatusHint {
             pending: f.modified > last_uploaded,
             modified: Some(f.modified),
