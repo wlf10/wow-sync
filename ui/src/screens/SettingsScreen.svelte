@@ -17,8 +17,8 @@
   let autostartBroken = $state(false);
   let showKey = $state(false);
 
-  // Настройки приходят из App асинхронно: форма заполняется, когда они есть,
-  // и больше не перетирается ответом после сохранения.
+  // The settings arrive from App asynchronously: the form is filled once they
+  // are there and is not overwritten by the save response afterwards.
   $effect(() => {
     if (settings) form = { ...settings };
   });
@@ -29,19 +29,19 @@
       try {
         paths = await api.paths();
       } catch {
-        // пути — подсказка внизу экрана, без них интерфейс работает
+        // The paths are a hint at the bottom of the screen, the UI works without them
       }
       try {
         autostart = await isEnabled();
       } catch {
         autostartBroken = true;
       }
-      // Уведомления macOS/Windows спрашивают разрешение один раз; отказ не
-      // мешает выгрузке — просто не будет всплывающего сообщения.
+      // macOS/Windows notifications ask for permission once; a refusal does not
+      // block uploads — there just will be no pop-up message.
       try {
         if (!(await isPermissionGranted())) await requestPermission();
       } catch {
-        /* плагин недоступен — молчим */
+        /* the plugin is unavailable — stay silent */
       }
     })();
   });

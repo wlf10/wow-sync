@@ -1,14 +1,14 @@
 #!/bin/bash
-# Сборка wowrealmpulse.app на macOS из исходников, принесённых с dev-хоста.
+# Build wowrealmpulse.app on macOS from sources brought over from the dev host.
 #
-# Почему без tauri-cli: на Маке нет node/npm (а tauri-cli ставится через npm
-# или долгим cargo install). Фронт уже собран в ui/dist, а Tauri вшивает его
-# через generate_context!() на этапе компиляции — значит достаточно
-# `cargo build --release` и руками собранного .app.
+# Why no tauri-cli: the Mac has no node/npm (and tauri-cli is installed either
+# through npm or by a long cargo install). The front end is already built into
+# ui/dist, and Tauri embeds it via generate_context!() at compile time — so a
+# plain `cargo build --release` plus a hand-built .app is enough.
 #
-# Ad-hoc подпись обязательна: на Apple Silicon неподписанный бандл не
-# запустится. Карантина Gatekeeper у файлов, скопированных по scp, нет, поэтому
-# приложение откроется без «неизвестный разработчик».
+# An ad-hoc signature is mandatory: on Apple Silicon an unsigned bundle will not
+# start. Files copied over scp carry no Gatekeeper quarantine, so the app opens
+# without the "unidentified developer" prompt.
 set -euo pipefail
 
 ROOT="${1:-$HOME/wowrealmpulse-app}"
@@ -17,19 +17,20 @@ APP="$HOME/Applications/wowrealmpulse.app"
 export PATH="$HOME/.cargo/bin:$PATH"
 cd "$ROOT/src-tauri"
 
-echo "=== сборка релиза (первый раз несколько минут) ==="
-# --features custom-protocol обязателен: без него сборка считается dev-овой,
-# фронт не вшивается и окно грузит localhost:1420 (белый экран).
+echo "=== release build (takes a few minutes the first time) ==="
+# --features custom-protocol is mandatory: without it the build counts as a dev
+# build, the front end is not embedded and the window loads localhost:1420
+# (white screen).
 cargo build --release --features custom-protocol 2>&1 | tail -5
 
 BIN="$ROOT/src-tauri/target/release/wowrealmpulse"
 if [ ! -f "$BIN" ]; then
-  echo "ОШИБКА: нет бинаря $BIN" >&2
+  echo "ERROR: no binary at $BIN" >&2
   exit 1
 fi
-echo "бинарь: $(ls -la "$BIN" | awk '{print $5}') байт"
+echo "binary: $(ls -la "$BIN" | awk '{print $5}') bytes"
 
-echo "=== сборка .app ==="
+echo "=== building the .app ==="
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/wowrealmpulse"
@@ -55,10 +56,10 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-echo "=== ad-hoc подпись ==="
+echo "=== ad-hoc signature ==="
 codesign --force --deep --sign - "$APP" 2>&1 | tail -3
 codesign -dv "$APP" 2>&1 | head -3 || true
 
-echo "=== готово ==="
+echo "=== done ==="
 echo "$APP"
-du -sh "$APP" | awk '{print "размер:", $1}'
+du -sh "$APP" | awk '{print "size:", $1}'

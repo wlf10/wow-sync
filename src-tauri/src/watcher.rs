@@ -1,12 +1,12 @@
-//! Автослежение: опрос mtime и выгрузка изменившегося NearbySpy.
+//! Auto-watch: poll mtime and upload a changed NearbySpy.
 //!
-//! Игра пишет SavedVariables только на логауте и `/reload`, поэтому следить
-//! за содержимым незачем: меняется mtime — менялся и файл. Сравнение по
-//! mtime, а не по sha, экономит чтение 3–15 МБ на каждом тике; точную
-//! проверку «уже загружено» делает ядро по sha перед отправкой.
+//! The game writes SavedVariables only on logout and `/reload`, so there is no
+//! point watching the content: if mtime changed, the file changed. Comparing by
+//! mtime instead of sha saves reading 3–15 MB on every tick; the exact "already
+//! uploaded" check is done by the core by sha before sending.
 //!
-//! Поток один и живёт столько же, сколько приложение: настройки он читает
-//! на каждом тике, поэтому интервал меняется без перезапуска слежения.
+//! There is one thread and it lives as long as the app: it reads the settings on
+//! every tick, so the interval changes without restarting the watcher.
 
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
@@ -22,10 +22,10 @@ use crate::{run_upload, AppState};
 #[derive(Serialize, Clone)]
 struct Tick {
     at: u64,
-    /// Файл, который сейчас интересует слежение (последний найденный NearbySpy).
+    /// The file the watcher is currently interested in (the last NearbySpy found).
     path: Option<String>,
     modified: Option<u64>,
-    /// Что решили на этом тике: idle | sent | failed | busy.
+    /// What was decided on this tick: idle | sent | failed | busy.
     action: String,
     message: Option<String>,
 }
@@ -59,9 +59,9 @@ fn newest_nearbyspy() -> Option<wowrealmpulse_core::discovery::SvFile> {
 
 pub fn spawn(app: AppHandle) {
     thread::spawn(move || {
-        // Что уже видели: путь + mtime. None — «ещё не смотрели», тогда
-        // первый же тик считает файл новым и проверяет его по sha (дёшево,
-        // если он уже в истории).
+        // What we have already seen: path + mtime. None means "not looked yet",
+        // and then the first tick treats the file as new and checks it by sha
+        // (cheap if it is already in the history).
         let mut seen: Option<(PathBuf, u64)> = None;
 
         loop {
@@ -91,8 +91,9 @@ pub fn spawn(app: AppHandle) {
                                 }));
                             }
                             Err(e) => {
-                                // Занятость — не ошибка: ручная отправка просто
-                                // опередила слежение, и следующий тик всё повторит.
+                                // Being busy is not an error: a manual upload
+                                // simply got ahead of the watcher and the next
+                                // tick will retry.
                                 action = if e.contains("уже идёт") { "busy" } else { "failed" }.into();
                                 message = Some(e);
                             }
@@ -122,8 +123,8 @@ pub fn spawn(app: AppHandle) {
                 }
             }
 
-            // Спим короткими шагами: смена настроек и выход не должны ждать
-            // полный интервал (до 24 часов).
+            // Sleep in short steps: a settings change and quitting must not wait
+            // for the whole interval (up to 24 hours).
             let deadline = std::time::Instant::now() + Duration::from_secs(settings.interval_secs);
             while std::time::Instant::now() < deadline {
                 if app.state::<AppState>().stop.load(Ordering::Relaxed) {

@@ -51,8 +51,8 @@
     try {
       history = await api.history();
     } catch {
-      // история — вспомогательная часть экрана: её сбой не должен затирать
-      // уже показанный результат отправки.
+      // The history is an auxiliary part of the screen: its failure must not
+      // wipe the upload result already shown.
     }
   }
 
@@ -61,8 +61,8 @@
     busy = true;
     note = null;
     error = null;
-    // Первое событие придёт от Rust через мгновение; эта строка нужна,
-    // чтобы кнопка не выглядела «мёртвой» первые миллисекунды.
+    // The first event arrives from Rust in a moment; this line only exists so
+    // the button does not look "dead" for the first milliseconds.
     progress = { stage: 'read', message: 'готовлюсь…' };
     try {
       const res = await api.upload(path, settings?.site);
@@ -102,8 +102,8 @@
     progress = { stage: 'read', message: 'читаю RealmPulse.lua…' };
     try {
       const res = await api.uploadCombat(path, settings?.site);
-      // Счётчики приходят от сервера: разбор файла делает он, клиент только
-      // возит байты. Здесь собираем из них одну строку для человека.
+      // The counters come from the server: it does the parsing, the client only
+      // carries bytes. Here we turn them into one human-readable line.
       const parts = [
         `заходов ${fmtNumber(res.runs)}`,
         res.runs_new > 0 ? `новых ${fmtNumber(res.runs_new)}` : 'новых нет',
@@ -128,9 +128,9 @@
     }
     const offs: Array<() => void> = [];
     void (async () => {
-      // Трей и автослежение отправляют файл без участия окна — прогресс и
-      // итог приходят событиями, поэтому подписка нужна всегда, а не только
-      // на время работы кнопки.
+      // The tray and the watcher upload without the window involved — progress
+      // and outcome arrive as events, so the subscription is needed always, not
+      // only while the button is working.
       offs.push(
         await onProgress((p) => {
           progress = p;

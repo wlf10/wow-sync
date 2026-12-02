@@ -1,69 +1,70 @@
-# Файловый канал для боёв RealmPulse (`/api/combat/sv`)
+# File channel for RealmPulse fights (`/api/combat/sv`)
 
-Статус: **реализовано 02.12.2026** — сервер (`site/api_combat_sv.go`) и клиент
-(`Uploader::upload_combat_file` в ядре, команда `upload_combat` в окне,
-`wowrealmpulse combat` в CLI).
+Status: **implemented 02.12.2026** — server (`site/api_combat_sv.go`) and client
+(`Uploader::upload_combat_file` in the core, the `upload_combat` command in the
+window, `wowrealmpulse combat` in the CLI).
 
-Что получилось в итоге (отличие от первоначального предложения: разбор
-синхронный, без очереди — файл боёв ~60 КБ против десятков мегабайт SV):
+What it turned into (the difference from the original proposal: parsing is
+synchronous, no queue — the combat file is ~60 KB versus tens of megabytes of SV):
 
 ```
 POST /api/combat/sv
-Authorization: Bearer rp_…
-multipart/form-data, поле "combat" (принимается и "sv"), gzip по magic bytes
+Authorization: Bearer ***
+multipart/form-data, field "combat" ("sv" is accepted too), gzip by magic bytes
 → 200 {ok, runs, runs_new, runs_skipped, encounters, entries, spells,
        empty_runs, invalid_runs, truncated, gzip_input}
-   401 без ключа/с отозванным, 400 при неразборчивом файле, 413 / 429 по лимитам
+   401 without a key / with a revoked one, 400 for an unparsable file, 413 / 429 on limits
 ```
 
-Счётчики приходят сразу, опроса статуса нет. Заходы режутся пачками по
-`combatMaxRuns` (25) уже на сервере; дедуп по `(user_id, client_run_id)` делает
-повторную отправку безопасной.
+The counters come back immediately, there is no status polling. Runs are cut into
+batches of `combatMaxRuns` (25) already on the server; dedup by
+`(user_id, client_run_id)` makes a repeated upload safe.
 
-## Почему так, а не JSON-каналом
+## Why this and not the JSON channel
 
-`POST /api/combat` принимает готовый JSON: `runs[] → encounters[] → entries[]`,
-лимиты 25 ранов на запрос, 20 заклинаний и 40 записей на бой. Собирает этот
-JSON сейчас `scripts/upload_combat.py` (308 строк) — то есть разбор
-`RealmPulse.lua` живёт на клиенте.
+`POST /api/combat` takes ready-made JSON: `runs[] → encounters[] → entries[]`,
+limited to 25 runs per request, 20 spells and 40 entries per fight. That JSON is
+built today by `scripts/upload_combat.py` (308 lines) — that is, parsing
+`RealmPulse.lua` happens on the client.
 
-Пока клиент был один (мой Мак), это работало. Для приложения, которое скачивают
-другие игроки, это означает: в каждый установщик нужно положить толерантный
-Lua-парсер и повторить раскладку слотов на Rust. Тесты это поймают, но
-поддерживать две реализации формата — лишняя работа и лишний источник
-расхождений.
+While there was one client (my Mac) that worked. For an application other players
+download it means: every installer would have to carry a tolerant Lua parser and
+repeat the slot layout in Rust. Tests would catch it, but maintaining two
+implementations of the format is extra work and one more source of divergence.
 
-## Предложение
+## Proposal
 
-Добавить на сайт приём файла, по образцу `/api/sv`:
+Add file intake to the site, modelled on `/api/sv`:
 
 ```
 POST /api/combat/sv
-Authorization: Bearer rp_…       (ключ остаётся обязательным: бои привязаны к юзеру)
-multipart/form-data, поле "combat", gzip по magic bytes
+Authorization: Bearer ***       (the key stays mandatory: fights belong to a user)
+multipart/form-data, field "combat", gzip by magic bytes
 → 202 {ok, upload_id, sha256, status: "queued", status_url}
 GET /api/combat/sv/status?id=&sha256=
 → {status: queued|running|done|failed, runs_new, runs_skipped, encounters, entries, error}
 ```
 
-Почему на сервере дешевле:
+Why the server side is cheaper:
 
-1. В `site/sv.go` уже есть **универсальный** толерантный парсер Lua
-   (`svParser.parseValue/parseString/parseTable`) — он читает любые таблицы, не
-   только NearbySpy.
-2. `combatIngest` на сервере уже принимает разобранную структуру; нужен только
-   слой «Lua → `combatPayload`», то есть порт `build_payload()`, а не парсера.
-3. Клиент остаётся тонким: скачал → отправил → спросил статус. Один и тот же
-   путь для приложения, curl и будущей веб-формы.
-4. Ключ `rp_…` проверяется на сервере, как и сейчас: приватность не меняется.
+1. `site/sv.go` already has a **universal** tolerant Lua parser
+   (`svParser.parseValue/parseString/parseTable`) — it reads any tables, not just
+   NearbySpy.
+2. `combatIngest` on the server already accepts a parsed structure; only a
+   "Lua → `combatPayload`" layer is missing, that is, a port of `build_payload()`
+   rather than of the parser.
+3. The client stays thin: downloaded → sent → asked for status. One and the same
+   path for the app, curl and a future web form.
+4. The `rp_…` key is checked on the server as before: privacy does not change.
 
-## Что учесть при реализации
+## What to keep in mind when implementing
 
-- `RealmPulse.lua` пишется по тем же правилам, что `NearbySpy.lua`: только на
-  логауте/`reload`, файл может быть обрезан посередине → парсер обязан быть
-  толерантным (в Go он уже такой).
-- Дедуп: сейчас пропуск ранов делает `combatIngest` по `started`; для файлового
-  канала имеет смысл ещё и `sha256` на уровне очереди, как у `/api/sv`.
-- Лимиты: те же IP-бакеты, что у `/api/sv`, плюс проверка `rp_…` до чтения тела.
-- Порядок выкладки: сначала сервер (эндпоинт живёт, клиент его не знает),
-  потом релиз клиента со включённой боевой вкладкой.
+- `RealmPulse.lua` is written by the same rules as `NearbySpy.lua`: only on
+  logout/`reload`, and the file may be truncated in the middle → the parser must
+  be tolerant (in Go it already is).
+- Dedup: today `combatIngest` skips runs by `started`; for a file channel a
+  `sha256` at queue level, as in `/api/sv`, also makes sense.
+- Limits: the same IP buckets as `/api/sv`, plus the `rp_…` check before the body
+  is read.
+- Rollout order: the server first (the endpoint lives, the client does not know
+  about it), then the client release with the combat tab enabled.

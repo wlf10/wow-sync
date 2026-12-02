@@ -1,11 +1,11 @@
 /target
 **/*.rs.bk
 
-# Rust-часть окна собирается своим workspace (см. src-tauri/Cargo.toml)
+# The Rust part of the window builds in its own workspace (see src-tauri/Cargo.toml)
 /src-tauri/target
 /src-tauri/gen/schemas
 
-# Фронтенд
+# Front end
 /node_modules
 /ui/node_modules
 /ui/dist

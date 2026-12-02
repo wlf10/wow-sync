@@ -1,11 +1,12 @@
-//! Настройки оболочки: сайт, автослежение, интервал, ключ боевого канала.
+//! Shell settings: site, auto-watch, interval, combat channel key.
 //!
-//! Лежат рядом с state.json (`…/wowrealmpulse/settings.json`), а не в реестре и не
-//! в конфиге Tauri: путь считается ядром через WOWREALMPULSE_STATE, поэтому GUI и
-//! CLI видят один и тот же набор данных и тесты могут подменить каталог.
+//! They live next to state.json (`…/wowrealmpulse/settings.json`), not in the
+//! registry and not in the Tauri config: the path is computed by the core through
+//! WOWREALMPULSE_STATE, so the GUI and the CLI see the same set of data and
+//! tests can substitute the directory.
 //!
-//! Ключ `rp_…` используется боевым каналом: файл RealmPulse.lua уходит на
-//! `/api/combat/sv` с этим ключом (см. `upload_combat` в lib.rs).
+//! The `rp_…` key is used by the combat channel: the file RealmPulse.lua goes to
+//! `/api/combat/sv` with this key (see `upload_combat` in lib.rs).
 
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -13,14 +14,15 @@ use std::path::PathBuf;
 use wowrealmpulse_core::state;
 use wowrealmpulse_core::upload::DEFAULT_SITE;
 
-/// Ниже 30 с опрос бессмыслен: SV пишется только на логауте/reload.
+/// Below 30 s polling is pointless: the SV is written only on logout/reload.
 pub const MIN_INTERVAL: u64 = 30;
-/// Верхняя граница — сутки: больше похоже на «выключено», для этого есть флаг.
+/// The upper bound is a day: more looks like "disabled", and there is a flag for that.
 pub const MAX_INTERVAL: u64 = 86_400;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-// serde(default) на уровне структуры: старый settings.json без новых полей
-// должен читаться, а не ронять окно при первом запуске после обновления.
+// serde(default) at struct level: an old settings.json without the new fields
+// must be readable instead of breaking the window on the first launch after an
+// update.
 #[serde(default)]
 pub struct Settings {
     pub site: String,
@@ -40,8 +42,8 @@ impl Default for Settings {
     }
 }
 
-/// Путь к настройкам — в каталоге состояния, с тем же переопределением
-/// через окружение, что и у истории.
+/// Path to the settings — inside the state directory, with the same environment
+/// override as the history.
 pub fn path() -> PathBuf {
     state::path_from_env().with_file_name("settings.json")
 }
@@ -52,13 +54,14 @@ impl Settings {
             Ok(text) => serde_json::from_str(&text).unwrap_or_default(),
             Err(_) => Settings::default(),
         };
-        // Битое значение из прошлой версии не должно блокировать запуск.
+        // A broken value from a previous version must not block startup.
         let _ = s.normalize();
         s
     }
 
-    /// Приводит значения к допустимым. Ошибка — только если сайт не URL:
-    /// остальное чинится молча, потому что пользователь тут ни при чём.
+    /// Brings the values into the allowed range. It only fails when the site is
+    /// not a URL: everything else is fixed silently, because the user is not to
+    /// blame for it.
     pub fn normalize(&mut self) -> Result<(), String> {
         self.site = self.site.trim().trim_end_matches('/').to_string();
         if self.site.is_empty() {
@@ -72,7 +75,7 @@ impl Settings {
         Ok(())
     }
 
-    /// Атомарная запись — как в Store::save: обрыв не оставит половину JSON.
+    /// Atomic write — as in Store::save: an interruption leaves no half JSON.
     pub fn save(&self) -> Result<(), String> {
         let p = path();
         if let Some(dir) = p.parent() {
@@ -90,8 +93,8 @@ mod tests {
     use super::*;
     use std::sync::Mutex;
 
-    /// WOWREALMPULSE_STATE — переменная процесса, поэтому тесты, которые её трогают,
-    /// идут по одному: иначе они перетирают каталог друг друга.
+    /// WOWREALMPULSE_STATE is a process-wide variable, so the tests that touch
+    /// it run one at a time: otherwise they overwrite each other's directory.
     static ENV_LOCK: Mutex<()> = Mutex::new(());
 
     #[test]

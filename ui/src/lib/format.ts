@@ -1,5 +1,5 @@
-// Форматирование для окна: числа и даты — по-русски, размеры — как в CLI,
-// чтобы вывод в GUI и `wowrealmpulse history` читались одинаково.
+// Formatting for the window: numbers and dates in Russian, sizes as in the CLI,
+// so the GUI output and `wowrealmpulse history` read the same.
 
 const nf = new Intl.NumberFormat('ru-RU');
 
@@ -13,7 +13,7 @@ export function fmtBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} МБ`;
 }
 
-/** «5 мин назад» — то же соглашение, что у CLI (watcher::age_ru). */
+/** Human age such as "5 min ago" (rendered in Russian) — the same convention as the CLI (watcher::age_ru). */
 export function fmtAge(unix: number): string {
   if (!unix) return '—';
   const now = Math.floor(Date.now() / 1000);
@@ -36,7 +36,7 @@ export function fmtWhen(unix: number): string {
   });
 }
 
-/** Длинный путь в карточке не должен ломать вёрстку: режем начало. */
+/** A long path in a card must not break the layout: crop the beginning. */
 export function shortenPath(path: string, max = 72): string {
   if (path.length <= max) return path;
   return `…${path.slice(path.length - max + 1)}`;

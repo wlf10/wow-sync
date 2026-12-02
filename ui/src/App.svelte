@@ -12,8 +12,8 @@
   onMount(() => {
     let off: (() => void) | undefined;
     void (async () => {
-      // Без Tauri (обычный `npm run dev` в браузере) команды недоступны:
-      // честно говорим об этом, а не показываем пустые карточки.
+      // Without Tauri (a plain `npm run dev` in the browser) the commands are
+      // unavailable: we say so honestly instead of showing empty cards.
       if (!isTauri()) {
         outside = true;
         return;

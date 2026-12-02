@@ -2,13 +2,14 @@ import { defineConfig } from 'vite';
 import type { Plugin } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 
-// Tauri отдаёт собранный фронт не по http, а по своему протоколу
-// (tauri://localhost на macOS, http://tauri.localhost на Windows). В WebKit
-// абсолютные пути вида /assets/… и атрибут crossorigin читаются как запрос к
-// чужому origin: модуль не загружается, окно остаётся БЕЛЫМ, и ни одной
-// ошибки при этом нет — ни в логе Rust, ни в системе. Поэтому:
-//   1) base './' — ссылки в index.html становятся относительными;
-//   2) crossorigin из разметки вырезаем: для своего протокола он только вредит.
+// Tauri serves the built front end not over http but through its own protocol
+// (tauri://localhost on macOS, http://tauri.localhost on Windows). In WebKit
+// absolute paths like /assets/… and the crossorigin attribute are read as a
+// request to a foreign origin: the module never loads, the window stays WHITE,
+// and there is not a single error — neither in the Rust log nor in the system.
+// Therefore:
+//   1) base './' — the links in index.html become relative;
+//   2) we strip crossorigin from the markup: for our own protocol it only hurts.
 const tauriAssets: Plugin = {
   name: 'tauri-assets',
   transformIndexHtml(html) {
@@ -16,8 +17,8 @@ const tauriAssets: Plugin = {
   }
 };
 
-// Порт фиксирован и совпадает с devUrl в tauri.conf.json: иначе окно
-// откроется пустым, потому что Tauri ждёт именно этот адрес.
+// The port is fixed and matches devUrl in tauri.conf.json: otherwise the window
+// opens empty, because Tauri waits for exactly this address.
 export default defineConfig({
   base: './',
   plugins: [svelte(), tauriAssets],
@@ -26,11 +27,11 @@ export default defineConfig({
     port: 1420,
     strictPort: true,
     host: '127.0.0.1',
-    // Каталог Rust-части не должен триггерить перезагрузку фронта.
+    // The Rust part's directory must not trigger a front-end reload.
     watch: { ignored: ['**/src-tauri/**', '**/target/**'] }
   },
   build: {
-    // WebView2/WebKitGTK у Tauri новые, полифилы не нужны.
+    // WebView2/WebKitGTK in Tauri are new enough, no polyfills needed.
     target: 'esnext',
     outDir: 'dist',
     emptyOutDir: true,

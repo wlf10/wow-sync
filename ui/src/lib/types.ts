@@ -1,12 +1,13 @@
-// Типы повторяют serde-представление структур из src-tauri (и wowrealmpulse-core).
-// Поля snake_case — не оплошность: JSON приходит именно таким, переименование
-// в camelCase потребовало бы serde(rename_all) на каждой структуре.
+// The types mirror the serde representation of the structs in src-tauri (and
+// wowrealmpulse-core). The snake_case fields are not a slip: the JSON arrives
+// exactly like that, and renaming to camelCase would require serde(rename_all)
+// on every struct.
 
 export interface SvFile {
   kind: string; // "nearbyspy" | "realmpulse"
   path: string;
   size: number;
-  modified: number; // unix-секунды, 0 если mtime не прочитался
+  modified: number; // unix seconds, 0 if the mtime could not be read
   flavor: string;
   account: string;
 }
@@ -43,7 +44,7 @@ export interface UploadResult extends UploadRecord {
   note: string | null;
 }
 
-/** Итог приёма файла боёв RealmPulse (POST /api/combat/sv). */
+/** Result of accepting a RealmPulse combat file (POST /api/combat/sv). */
 export interface CombatResult {
   file: string;
   bytes: number;

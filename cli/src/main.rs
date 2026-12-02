@@ -1,8 +1,8 @@
-//! wowrealmpulse — консольная оболочка над wowrealmpulse-core.
+//! wowrealmpulse — console front end over wowrealmpulse-core.
 //!
-//! Та же логика, что будет в GUI: найти клиент, отправить SV, запомнить sha.
-//! CLI существует не «для галочки»: на нём проверяется заливка до того, как
-//! появится окно, и он же остаётся для скриптов и крона.
+//! Same logic as the GUI will have: find a client, upload the SV, remember the
+//! sha. The CLI is not a formality: uploads are tested with it before the window
+//! exists, and it stays for scripts and cron.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -161,8 +161,8 @@ fn cmd_upload(opts: &Opts) -> Result<(), String> {
         Some(p) => p.clone(),
         None => {
             let clients = discovery::discover();
-            // По умолчанию — самый свежий NearbySpy: боевой канал пока живёт
-            // на сервере (см. M1b), у RealmPulse отдельная судьба.
+            // Default is the freshest NearbySpy: the combat channel still lives
+            // on the server (see M1b), RealmPulse has its own story.
             let newest = clients
                 .iter()
                 .filter_map(|c| c.nearbyspy.as_ref())
@@ -209,9 +209,9 @@ fn cmd_watch(opts: &Opts) -> Result<(), String> {
     }
 }
 
-/// Отправка боёв RealmPulse: путь необязателен (по умолчанию самый свежий
-/// файл), ключ — из `--key`, иначе из RP_API_KEY (то же имя, что у старого
-/// upload_combat.py) или WOWREALMPULSE_COMBAT_KEY.
+/// Upload of RealmPulse fights: the path is optional (defaults to the freshest
+/// file), the key comes from `--key`, otherwise from RP_API_KEY (same name as
+/// the old upload_combat.py) or WOWREALMPULSE_COMBAT_KEY.
 fn cmd_combat(opts: &Opts) -> Result<(), String> {
     let path = match &opts.file {
         Some(p) => p.clone(),
@@ -290,7 +290,8 @@ fn cmd_history() -> Result<(), String> {
     Ok(())
 }
 
-/// true — файл ушёл на сервер (или сервер сказал «уже есть»), false — пропущен.
+/// true — the file went to the server (or the server said "already there"),
+/// false — skipped.
 fn send_one(
     path: &std::path::Path,
     site: &str,
@@ -401,6 +402,6 @@ fn age(unix: u64) -> String {
     }
 }
 
-// Client импортируется для читаемости сигнатур в будущих подкомандах.
+// Client is imported to keep future subcommand signatures readable.
 #[allow(dead_code)]
 fn _assert_client(_: &Client) {}

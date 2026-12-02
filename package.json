@@ -2,7 +2,7 @@
   "name": "wowrealmpulse-desktop",
   "private": true,
   "version": "0.2.0",
-  "description": "Сборочная обвязка Tauri (сам интерфейс — в ui/)",
+  "description": "Tauri build wrapper (the UI itself lives in ui/)",
   "scripts": {
     "tauri": "tauri",
     "dev": "npm --prefix ui run dev",

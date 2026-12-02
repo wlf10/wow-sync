@@ -1,5 +1,6 @@
-/* Тёмная тема без UI-библиотек: одна палитра в переменных, остальное — сетка
-   и типографика. Так окно не тянет 300 КБ чужого CSS ради трёх экранов. */
+/* Dark theme without UI libraries: one palette in variables, the rest is grid
+   and typography. That way the window does not pull 300 KB of foreign CSS for
+   three screens. */
 
 :root {
   --bg: #0e1218;

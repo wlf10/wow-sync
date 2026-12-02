@@ -1,22 +1,22 @@
 #!/bin/bash
-# Проверка окна без дисплея: релизная сборка + Xvfb + скриншот.
+# Headless window check: release build + Xvfb + screenshot.
 #
-# Зачем: белый экран в Tauri не даёт ни ошибок в логе Rust, ни записей в
-# системе — единственный способ убедиться, что фронт реально отрисовался, это
-# посмотреть на пиксели. Здесь окно рисуется в виртуальном X-сервере, а снимок
-# забирается imagemagick'ом.
+# Why: a white screen in Tauri produces neither errors in the Rust log nor
+# entries in the system — the only way to be sure the front end actually rendered
+# is to look at the pixels. Here the window is drawn into a virtual X server and
+# the snapshot is taken by imagemagick.
 set -uo pipefail
 
 cd /work/src-tauri
 export CARGO_TARGET_DIR=/root/tshot
 
-echo "=== сборка релиза (assets вшиваются только с custom-protocol) ==="
+echo "=== release build (assets are embedded only with custom-protocol) ==="
 cargo build --release --features custom-protocol 2>&1 | tail -4
 echo "BUILD_EXIT=${PIPESTATUS[0]}"
 
 BIN=/root/tshot/release/wowrealmpulse
 [ -f "$BIN" ] || BIN=/root/tshot/release/wowrealmpulse-desktop
-echo "бинарь: $BIN"
+echo "binary: $BIN"
 
 echo "=== Xvfb ==="
 Xvfb :99 -screen 0 1200x900x24 >/tmp/xvfb.log 2>&1 &
@@ -29,14 +29,14 @@ export WOWREALMPULSE_STATE=/tmp/wowrealmpulse-state/state.json
 APP_PID=$!
 sleep 12
 
-echo "=== процесс жив? ==="
-kill -0 "$APP_PID" 2>/dev/null && echo "жив (pid $APP_PID)" || echo "УМЕР"
-echo "=== вывод приложения ==="
+echo "=== is the process alive? ==="
+kill -0 "$APP_PID" 2>/dev/null && echo "alive (pid $APP_PID)" || echo "DEAD"
+echo "=== application output ==="
 head -20 /tmp/app.log
 
-echo "=== скриншот ==="
-import -window root /tmp/window.png 2>/dev/null && echo "снят: $(ls -la /tmp/window.png | awk '{print $5}') байт" || echo "не удалось снять"
-# Пиксельная статистика: если экран почти белый, интерфейс не отрисовался.
+echo "=== screenshot ==="
+import -window root /tmp/window.png 2>/dev/null && echo "taken: $(ls -la /tmp/window.png | awk '{print $5}') bytes" || echo "could not take it"
+# Pixel statistics: if the screen is almost white, the UI did not render.
 python3 - <<'PY' 2>/dev/null || true
 try:
     from PIL import Image
@@ -45,10 +45,10 @@ try:
     n = len(px)
     white = sum(1 for r, g, b in px if r > 240 and g > 240 and b > 240)
     dark = sum(1 for r, g, b in px if r < 60 and g < 60 and b < 60)
-    print(f"пикселей: {n}, белых {white*100//n}%, тёмных {dark*100//n}%")
+    print(f"pixels: {n}, white {white*100//n}%, dark {dark*100//n}%")
 except Exception as e:
-    print("PIL нет:", e)
+    print("no PIL:", e)
 PY
 
 kill "$APP_PID" 2>/dev/null
-echo "=== готово ==="
+echo "=== done ==="

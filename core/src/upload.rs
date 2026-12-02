@@ -1,15 +1,16 @@
-//! Отправка SavedVariables на сайт.
+//! Uploading SavedVariables to the site.
 //!
-//! Разбирает файл СЕРВЕР (foragerstats.com, очередь sv_jobs на Go), поэтому
-//! клиенту не нужен парсер Lua: он отдаёт байты и читает статус задания.
+//! The file is parsed by the SERVER (foragerstats.com, the sv_jobs queue in Go),
+//! so the client needs no Lua parser: it sends the bytes and reads the job
+//! status.
 //!
-//! Контракт /api/sv (сверено по site/api_sv.go, 01.12.2026):
-//!   POST multipart/form-data, поле "sv", gzip распознаётся по magic bytes;
+//! Contract of /api/sv (checked against site/api_sv.go, 01.12.2026):
+//!   POST multipart/form-data, field "sv", gzip detected by magic bytes;
 //!   202 {ok, upload_id, sha256, bytes, gzip_input, status, status_url};
-//!   409 duplicate по sha256; 413 too_big (предел 128 МБ); 429 rate_limited
-//!   (6/мин и 10/час на IP);
+//!   409 duplicate by sha256; 413 too_big (limit 128 MB); 429 rate_limited
+//!   (6/min and 10/hour per IP);
 //!   GET /api/sv/status?id=&sha256= → queued | running | done | failed
-//!   со счётчиками total / new / updated / skipped.
+//!   with counters total / new / updated / skipped.
 
 use crate::state::{now_unix, UploadRecord};
 use serde::{Deserialize, Serialize};
@@ -19,9 +20,9 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 pub const DEFAULT_SITE: &str = "https://foragerstats.com";
-/// svMaxBytes на сервере: 128 МБ. Проверяем локально, чтобы не гнать зря трафик.
+/// svMaxBytes on the server: 128 MB. Checked locally so we do not waste traffic.
 pub const MAX_BYTES: u64 = 128 << 20;
-/// Сколько ждём разбора на сервере. Большой файл разбирается десятками секунд.
+/// How long we wait for the server-side parse. A large file takes tens of seconds.
 pub const POLL_TIMEOUT: Duration = Duration::from_secs(120);
 const POLL_INTERVAL: Duration = Duration::from_secs(2);
 
@@ -58,13 +59,13 @@ impl std::error::Error for Error {}
 
 #[derive(Debug, Clone)]
 pub enum Outcome {
-    /// Задание доехало до конца (status внутри записи: "done" или "failed").
+    /// The job reached a terminal state (status in the record: "done" or "failed").
     Done(UploadRecord),
-    /// Такой файл уже залит ранее — лимит не тратим.
+    /// This exact file was uploaded before — do not spend the limit.
     Duplicate(String),
 }
 
-/// Результат POST /api/sv. 409 — не ошибка транспорта, а «уже принято».
+/// Result of POST /api/sv. A 409 is not a transport error but "already accepted".
 enum Post {
     Accepted(Accepted),
     Duplicate,
@@ -118,8 +119,8 @@ pub struct Uploader {
 
 impl Uploader {
     pub fn new(site: &str) -> Uploader {
-        // http_status_as_error(false): 409/413/429 для нас не «ошибка
-        // транспорта», а содержательный ответ с JSON-телом.
+        // http_status_as_error(false): 409/413/429 are not "transport errors"
+        // for us but meaningful answers with a JSON body.
         let agent = ureq::Agent::config_builder()
             .http_status_as_error(false)
             .timeout_global(Some(Duration::from_secs(300)))
@@ -135,14 +136,14 @@ impl Uploader {
         &self.site
     }
 
-    /// Полный проход: заливка + ожидание результата разбора.
+    /// Full pass: upload plus waiting for the parse result.
     pub fn upload_file(&self, path: &Path) -> Result<Outcome, Error> {
         let raw = std::fs::read(path).map_err(|e| Error::Io(format!("{}: {e}", path.display())))?;
         let sha = sha256_hex(&raw);
         self.upload_bytes(path.to_string_lossy().as_ref(), &raw, &sha, POLL_TIMEOUT)
     }
 
-    /// Заливка уже прочитанных байтов (тестам и оболочке так удобнее).
+    /// Upload of already-read bytes (handier for tests and the shell).
     pub fn upload_bytes(
         &self,
         filename: &str,
@@ -161,8 +162,9 @@ impl Uploader {
         }
         let gz = gzip(raw).map_err(|e| Error::Io(format!("gzip: {e}")))?;
         let accepted = match self.post(filename, &gz, sha)? {
-            // Файл уже принят раньше: разбор шёл (или идёт) в том задании,
-            // повторять нечего и лимит 10/час тратить нельзя.
+            // The file was accepted earlier: the parse ran (or is running) in
+            // that job, there is nothing to repeat and the 10/hour limit must
+            // not be spent.
             Post::Duplicate => return Ok(Outcome::Duplicate(sha.to_string())),
             Post::Accepted(a) => a,
         };
@@ -177,7 +179,7 @@ impl Uploader {
             new_players: status.new,
             updated: status.updated,
             skipped: status.skipped,
-            // Сервер присылает "error": "" для успешных заданий — это не ошибка.
+            // The server sends "error": "" for successful jobs — that is not an error.
             error: status.error.filter(|e| !e.trim().is_empty()),
         }))
     }
@@ -215,8 +217,8 @@ impl Uploader {
         }
     }
 
-    /// Опрос задания до терминального статуса. Сервер разбирает файл в
-    /// очереди, поэтому 202 — это «принято», а не «готово».
+    /// Poll the job until a terminal status. The server parses the file in a
+    /// queue, so 202 means "accepted", not "done".
     pub fn wait(&self, id: i64, sha: &str, timeout: Duration) -> Result<JobStatus, Error> {
         let started = Instant::now();
         loop {
@@ -275,14 +277,15 @@ pub fn gzip(bytes: &[u8]) -> io::Result<Vec<u8>> {
 }
 
 // ---------------------------------------------------------------------------
-// Боевая статистика RealmPulse: POST /api/combat/sv (ключ rp_…)
+// RealmPulse combat statistics: POST /api/combat/sv (key rp_…)
 //
-// Разбор RealmPulse.lua делает сервер (site/api_combat_sv.go), поэтому клиенту
-// достаточно отдать байты. Отличие от NearbySpy: канал требует персональный
-// ключ — бои привязаны к аккаунту, владельца определяет он. Ответ приходит
-// сразу со счётчиками: файл маленький, очередь тут не нужна.
+// RealmPulse.lua is parsed by the server (site/api_combat_sv.go), so the client
+// only has to hand over the bytes. Difference from NearbySpy: the channel
+// requires a personal key — fights belong to an account and the key identifies
+// the owner. The answer comes back immediately with counters: the file is small,
+// no queue is needed here.
 
-/// Итог приёма файла боёв. Поля совпадают с ответом сайта.
+/// Result of accepting a combat file. The fields match the site response.
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq)]
 pub struct CombatSummary {
     pub runs: i64,
@@ -294,21 +297,22 @@ pub struct CombatSummary {
     pub entries: i64,
     #[serde(default)]
     pub spells: i64,
-    /// Заходы без единого боя: сервер их не сохраняет (показывать нечего).
+    /// Runs without a single fight: the server does not store them (nothing to show).
     #[serde(default)]
     pub empty_runs: i64,
-    /// Заходы без времени старта: id захода = время старта, без него дедуп
-    /// на приёме не работает.
+    /// Runs without a start time: the run id *is* the start time, and without
+    /// it deduplication on ingest does not work.
     #[serde(default)]
     pub invalid_runs: i64,
-    /// Файл содержал больше заходов, чем сервер берёт за раз.
+    /// The file held more runs than the server takes at once.
     #[serde(default)]
     pub truncated: bool,
 }
 
 impl Uploader {
-    /// Отправка файла боёв. Ключ обязателен: без него сервер ответит 401, и
-    /// лучше сказать это до сети — понятнее для пользователя.
+    /// Upload of a combat file. The key is mandatory: without it the server
+    /// answers 401, and it is better to say so before the network round-trip —
+    /// clearer for the user.
     pub fn upload_combat_file(&self, path: &Path, key: &str) -> Result<CombatSummary, Error> {
         let raw = std::fs::read(path)
             .map_err(|e| Error::Io(format!("{}: {e}", path.display())))?;

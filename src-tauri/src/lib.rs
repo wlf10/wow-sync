@@ -1,13 +1,15 @@
-//! Окно приложения: команды для Svelte-фронта, трей и автослежение.
+//! Application window: commands for the Svelte front end, tray and auto-watch.
 //!
-//! Ядро (поиск клиентов, заливка, история) живёт в `wowrealmpulse-core` и то же
-//! самое использует `wowrealmpulse` CLI. Здесь только оболочка: преобразование
-//! результатов в JSON для окна, события прогресса и жизненный цикл Tauri.
+//! The core (client discovery, upload, history) lives in `wowrealmpulse-core`
+//! and the `wowrealmpulse` CLI uses the very same code. This file is only the
+//! shell: turning results into JSON for the window, progress events and the
+//! Tauri lifecycle.
 //!
-//! Почему события, а не возврат значения из команды: заливка большого файла
-//! идёт десятки секунд (сервер разбирает SV в очереди), и окно должно видеть,
-//! что процесс идёт. Команда при этом всё равно возвращает итог — фронту нужен
-//! и результат, и промежуточные стадии.
+//! Why events instead of returning a value from a command: uploading a large
+//! file takes tens of seconds (the server parses the SV in a queue) and the
+//! window must see that something is happening. The command still returns the
+//! final result — the front end needs both the outcome and the intermediate
+//! stages.
 
 mod settings;
 mod watcher;
@@ -28,20 +30,22 @@ use wowrealmpulse_core::upload::{sha256_hex, Outcome, Uploader, MAX_BYTES, POLL_
 
 use settings::Settings;
 
-/// Имя главного окна. Одно место правды: его ищут и трей, и single-instance.
+/// Name of the main window. A single source of truth: both the tray and
+/// single-instance look it up.
 const MAIN_WINDOW: &str = "main";
 
-/// Состояние оболочки. `busy` — потому что у /api/sv лимит 10 заливок в час:
-/// две параллельные отправки (кнопка + автослежение) wasted-ли бы бюджет
-/// и мешали друг другу, а прогресс в окне стал бы бессмысленным.
+/// Shell state. `busy` exists because /api/sv allows 10 uploads per hour: two
+/// concurrent uploads (button + auto-watch) would waste the budget and get in
+/// each other's way, and the progress in the window would become meaningless.
 struct AppState {
     settings: Mutex<Settings>,
     busy: AtomicBool,
-    /// Сказать фоновому слежению «выходим»: поток не должен переживать окно.
+    /// Tell the background watcher "we are leaving": the thread must not outlive
+    /// the window.
     stop: AtomicBool,
-    /// Трей создан? От этого зависит, прятать ли окно по крестику: если трея
-    /// нет (Linux без appindicator), закрытие обязано завершать приложение,
-    /// иначе окно исчезает без способа вернуться.
+    /// Is the tray up? This decides whether the close button hides the window:
+    /// without a tray (Linux without appindicator) closing must quit the app,
+    /// otherwise the window disappears with no way back.
     tray: AtomicBool,
 }
 
@@ -60,7 +64,7 @@ impl AppState {
     }
 }
 
-/// Захват «одна выгрузка за раз». Возвращает false, если уже идёт другая.
+/// "One upload at a time" guard. Returns None when another one is already running.
 struct BusyGuard<'a>(&'a AtomicBool);
 
 impl<'a> BusyGuard<'a> {
@@ -80,9 +84,9 @@ impl Drop for BusyGuard<'_> {
 #[derive(Serialize)]
 struct ScanReport {
     clients: Vec<Client>,
-    /// Самый свежий NearbySpy — то, что кнопка «Выгрузить» берёт по умолчанию.
+    /// The freshest NearbySpy — what the "Upload" button picks by default.
     newest_nearbyspy: Option<SvFile>,
-    /// Сколько клиентов реально нашли файлы (клиенты без SV в список не попадают).
+    /// How many clients actually have files (clients without an SV are not listed).
     scanned_at: u64,
 }
 
@@ -108,7 +112,7 @@ struct UploadResult {
     skipped: i64,
     uploaded_at: u64,
     error: Option<String>,
-    /// Человекочитаемая причина для «skipped»/«duplicate», её показывает окно.
+    /// Human-readable reason for "skipped"/"duplicate", shown by the window.
     note: Option<String>,
 }
 
@@ -162,8 +166,9 @@ fn save_store(store: &Store) -> Result<(), String> {
         .map_err(|e| format!("не удалось сохранить историю: {e}"))
 }
 
-/// Полный проход отправки. Одна и та же функция для кнопки, трея и слежения:
-/// иначе три копии правил «когда не отправлять» разъедутся.
+/// Full upload pass. The same function for the button, the tray and the
+/// watcher: otherwise three copies of the "when not to upload" rules would
+/// drift apart.
 async fn run_upload(
     app: &AppHandle,
     path: PathBuf,
@@ -184,8 +189,8 @@ async fn run_upload(
     let p = path.clone();
     let (raw, sha) = tauri::async_runtime::spawn_blocking(move || -> Result<(Vec<u8>, String), String> {
         let raw = std::fs::read(&p).map_err(|e| format!("{}: {e}", p.display()))?;
-        // Считаем sha до отправки: по нему же локальная история решает,
-        // что файл уже уходил (лимит 10/час).
+        // The sha is computed before the upload: the local history uses it to
+        // decide that the file has already been sent (10/hour limit).
         let sha = sha256_hex(&raw);
         Ok((raw, sha))
     })
@@ -221,9 +226,10 @@ async fn run_upload(
     }
 
     emit(app, "post", format!("отправляю на {site}"), None);
-    // Тикер нужен, потому что сервер разбирает SV в очереди и на 3 МБ это
-    // десятки секунд: без живого счётчика окно выглядит зависшим.
-    // Спит мелкими шагами, чтобы join после заливки не держал поток лишнюю секунду.
+    // The ticker exists because the server parses the SV in a queue and on 3 MB
+    // that takes tens of seconds: without a live counter the window looks hung.
+    // It sleeps in small steps so the join after the upload does not hold the
+    // thread for an extra second.
     let ticker_stop = Arc::new(AtomicBool::new(false));
     let started = Instant::now();
     let ticker = {
@@ -248,10 +254,11 @@ async fn run_upload(
 
     let fname = path.to_string_lossy().to_string();
     let site_for_net = site.clone();
-    // sha нужен и после отправки (запись в историю), поэтому в поток уходит копия.
+    // The sha is needed after the upload too (for the history record), so the
+    // thread gets a copy.
     let sha_for_net = sha.clone();
-    // Сеть — в blocking-пуле: ureq синхронный, и держать им поток рантайма
-    // нельзя, иначе окно перестаёт отвечать на команды.
+    // Networking goes to the blocking pool: ureq is synchronous and must not
+    // hold a runtime thread, otherwise the window stops answering commands.
     let net = tauri::async_runtime::spawn_blocking(move || {
         Uploader::new(&site_for_net).upload_bytes(&fname, &raw, &sha_for_net, POLL_TIMEOUT)
     })
@@ -308,8 +315,8 @@ fn mb(bytes: u64) -> f64 {
     bytes as f64 / (1024.0 * 1024.0)
 }
 
-/// Отправка самого свежего NearbySpy. Нужна и трею, и кнопке «Выгрузить
-/// сейчас», и автослежению — все три пути идут через одну функцию.
+/// Upload of the freshest NearbySpy. Needed by the tray, by the "Upload now"
+/// button and by auto-watch — all three paths go through one function.
 async fn upload_newest(app: &AppHandle) -> Result<UploadResult, String> {
     let file = tauri::async_runtime::spawn_blocking(|| {
         discovery::discover()
@@ -352,7 +359,7 @@ async fn upload(
     run_upload(&app, PathBuf::from(path), site, force.unwrap_or(false)).await
 }
 
-/// «Выгрузить сейчас» из окна: путь не нужен, берём самый свежий NearbySpy.
+/// "Upload now" from the window: no path needed, the freshest NearbySpy is used.
 #[tauri::command]
 async fn upload_newest_cmd(app: AppHandle) -> Result<UploadResult, String> {
     upload_newest(&app).await
@@ -365,8 +372,9 @@ async fn history() -> Result<Vec<UploadRecord>, String> {
         .map_err(|e| e.to_string())
 }
 
-/// Итог боевой выгрузки для окна: счётчики берутся из ответа сервера, а не
-/// считаются на клиенте — разбор RealmPulse.lua делает сайт.
+/// Result of a combat upload for the window: the counters come from the server
+/// response instead of being computed on the client — RealmPulse.lua is parsed
+/// by the site.
 #[derive(Serialize)]
 struct CombatResult {
     file: String,
@@ -382,11 +390,12 @@ struct CombatResult {
     truncated: bool,
 }
 
-/// Отправка боёв RealmPulse: файл уходит на /api/combat/sv с ключом rp_…
+/// Upload of RealmPulse fights: the file goes to /api/combat/sv with the key rp_…
 ///
-/// Ключ обязателен (бои привязаны к аккаунту), поэтому проверяется ДО сети:
-/// «получите ключ в профиле» полезнее, чем 401 после заливки мегабайтов.
-/// Путь необязателен — без него берём самый свежий RealmPulse из найденных.
+/// The key is mandatory (fights belong to an account), so it is checked BEFORE
+/// the network: "get the key in your profile" is more useful than a 401 after
+/// uploading megabytes. The path is optional — without it the freshest
+/// RealmPulse found is used.
 #[tauri::command]
 async fn upload_combat(
     app: AppHandle,
@@ -488,8 +497,8 @@ fn settings_save(app: AppHandle, settings: Settings) -> Result<Settings, String>
     Ok(s)
 }
 
-/// Куда пишется состояние — показываем в настройках, чтобы пользователь мог
-/// найти историю и settings.json руками.
+/// Where the state is written — shown in the settings so the user can find the
+/// history and settings.json by hand.
 #[tauri::command]
 fn paths() -> Paths {
     Paths {
@@ -506,7 +515,7 @@ struct Paths {
     site_default: String,
 }
 
-/// Есть ли ещё не загруженный файл: окно показывает это на кнопке.
+/// Is there a file not uploaded yet: the window shows this on the button.
 #[derive(Serialize)]
 struct StatusHint {
     pending: bool,
@@ -529,8 +538,8 @@ async fn pending_upload() -> Result<StatusHint, String> {
             };
         };
         let store = Store::load(&state::path_from_env());
-        // Точное сравнение — по sha, но чтобы не читать 3 МБ на каждый взгляд
-        // окна, сначала проверяем mtime против последней загрузки.
+        // The exact comparison is by sha, but to avoid reading 3 MB on every
+        // look at the window we first compare mtime against the last upload.
         let last_uploaded = store.uploads.first().map(|r| r.uploaded_at).unwrap_or(0);
         StatusHint {
             pending: f.modified > last_uploaded,
@@ -552,8 +561,8 @@ fn show_main(app: &AppHandle) {
 
 fn notify(app: &AppHandle, title: &str, body: &str) {
     use tauri_plugin_notification::NotificationExt;
-    // Уведомление — приятный бонус: если ОС не дала разрешение, молчим,
-    // результат всё равно виден в окне и в истории.
+    // A notification is a nice bonus: if the OS denied the permission we stay
+    // silent, the result is still visible in the window and in the history.
     let _ = app
         .notification()
         .builder()
@@ -571,8 +580,8 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let mut builder = TrayIconBuilder::with_id("WowrealmpulseTray")
         .menu(&menu)
         .tooltip("wowrealmpulse — выгрузка SavedVariables")
-        // Левая кнопка открывает окно, меню — правая: иначе на Windows
-        // привычное «клик по иконке = открыть» не работает.
+        // The left button opens the window, the menu is on the right: otherwise
+        // on Windows the usual "click the icon = open" does not work.
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "open" => show_main(app),
@@ -622,23 +631,23 @@ pub fn run() {
     let state = AppState::new(Settings::load());
 
     tauri::Builder::default()
-        // single-instance обязан идти первым плагином: он решает, жить ли
-        // этому процессу вообще, до инициализации всего остального.
+        // single-instance must be the first plugin: it decides whether this
+        // process lives at all, before everything else is initialised.
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
             show_main(app);
         }))
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
-            // Аргумент не нужен: приложение и так стартует в трей, если
-            // автослежение включено.
+            // No argument needed: the app already starts into the tray when
+            // auto-watch is enabled.
             None,
         ))
         .manage(state)
         .setup(|app| {
             let handle = app.handle().clone();
-            // Трей может не подняться (Linux без appindicator) — это не повод
-            // не запускаться: окно всё равно работает.
+            // The tray may fail to come up (Linux without appindicator) — not a
+            // reason to skip starting: the window works either way.
             let _ = build_tray(&handle);
             watcher::spawn(handle);
             Ok(())

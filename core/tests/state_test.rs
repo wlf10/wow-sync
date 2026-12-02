@@ -1,4 +1,4 @@
-//! Локальная история отправок: дедуп по sha256, обрезка хвоста, битый файл.
+//! Local upload history: sha256 dedup, tail trimming, corrupt file.
 
 use std::fs;
 use tempfile::TempDir;
@@ -41,7 +41,7 @@ fn known_only_for_successful_uploads() {
     store.push(rec("bbb", "failed"));
 
     assert!(store.known("aaa").is_some());
-    assert!(store.known("bbb").is_none(), "неудачную попытку повторяем");
+    assert!(store.known("bbb").is_none(), "a failed attempt is retried");
     assert!(store.known("ccc").is_none());
 }
 
@@ -52,7 +52,7 @@ fn push_replaces_same_sha_and_keeps_newest_first() {
     store.push(rec("bbb", "done"));
     store.push(rec("aaa", "done"));
 
-    assert_eq!(store.uploads.len(), 2, "дубликат по sha заменяет запись");
+    assert_eq!(store.uploads.len(), 2, "a duplicate sha replaces the record");
     assert_eq!(store.uploads[0].sha256, "aaa");
     assert_eq!(store.uploads[0].status, "done");
     assert_eq!(store.uploads[1].sha256, "bbb");

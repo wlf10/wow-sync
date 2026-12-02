@@ -1,6 +1,7 @@
 import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 
-// vitePreprocess нужен для <script lang="ts">: Svelte сам TypeScript не режет.
+// vitePreprocess is needed for <script lang="ts">: Svelte does not strip
+// TypeScript by itself.
 export default {
   preprocess: vitePreprocess()
 };

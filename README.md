@@ -1,163 +1,168 @@
-# wowrealmpulse — выгрузка SavedVariables на foragerstats.com
+# wowrealmpulse — upload SavedVariables to foragerstats.com
 
-Кроссплатформенное приложение (macOS / Windows / Linux), которое находит
-установленный клиент World of Warcraft, читает `NearbySpy.lua` из
-`WTF/Account/<аккаунт>/SavedVariables/` и отправляет его на сайт.
+A cross-platform application (macOS / Windows / Linux) that finds an installed
+World of Warcraft client, reads `NearbySpy.lua` from
+`WTF/Account/<account>/SavedVariables/` and sends it to the site.
 
-## Главное решение: клиент ничего не парсит
+## Key decision: the client parses nothing
 
-Разбор SavedVariables делает сервер (`POST /api/sv`, очередь `sv_jobs` на Go).
-Клиент отправляет байты, получает `202` с `upload_id` + `sha256` и опрашивает
-`/api/sv/status` до `done | failed`. Поэтому:
+The server parses SavedVariables (`POST /api/sv`, the `sv_jobs` queue in Go).
+The client sends the bytes, gets `202` with an `upload_id` + `sha256` and polls
+`/api/sv/status` until `done | failed`. Therefore:
 
-- в клиенте нет Lua-парсера — нет второй точки правды про раскладку записи v3
-  (она живёт в аддоне, в `site/sv.go` и в `scripts/parse_nearbyspy.py`, четвёртая
-  копия была бы лишней);
-- исправление формата на сервере не требует обновления установленных клиентов;
-- установщик остаётся маленьким, а Rust-ядро — тонким.
+- there is no Lua parser in the client, so there is no second source of truth
+  about the v3 record layout (it lives in the addon, in `site/sv.go` and in
+  `scripts/parse_nearbyspy.py`; a fourth copy would be just another thing to
+  keep in sync);
+- fixing the format on the server does not require updating installed clients;
+- the installer stays small and the Rust core stays thin.
 
-Исключение — бои RealmPulse (`POST /api/combat` принимает готовый JSON), поэтому
-для них предлагается файловый канал на сервере: см. `docs/combat-file-channel.md`.
+The exception is RealmPulse combat data (`POST /api/combat` takes ready-made
+JSON), so a file channel was added on the server for it: see
+`docs/combat-file-channel.md`.
 
-## Что уже работает (M1)
+## What already works (M1)
 
 ```
-wowrealmpulse scan                  # найти клиенты и их SavedVariables
-wowrealmpulse upload [--file PATH]  # отправить файл (по умолчанию самый свежий NearbySpy)
-wowrealmpulse auto                  # отправить свежие SV всех найденных клиентов
-wowrealmpulse watch [--interval N]  # то же в цикле
-wowrealmpulse combat [--file PATH]  # бои RealmPulse → /api/combat/sv (нужен ключ rp_…)
-wowrealmpulse history               # локальная история отправок
+wowrealmpulse scan                  # find clients and their SavedVariables
+wowrealmpulse upload [--file PATH]  # upload a file (default: the freshest NearbySpy)
+wowrealmpulse auto                  # upload fresh SVs of every client found
+wowrealmpulse watch [--interval N]  # the same in a loop
+wowrealmpulse combat [--file PATH]  # RealmPulse fights → /api/combat/sv (needs the rp_… key)
+wowrealmpulse history               # local upload history
 ```
 
-Проверено на живом сервере: файл 3.2 МБ → `done`, 10 243 записи (10 157
-обновлено, 86 пропущено), повторная отправка того же файла даёт `409` и не
-тратит лимит.
+Verified against the live server: a 3.2 MB file → `done`, 10 243 records
+(10 157 updated, 86 skipped); uploading the same file again returns `409` and
+does not spend the limit.
 
-## Бои RealmPulse — второй канал
+## RealmPulse fights — the second channel
 
-`NearbySpy.lua` уходит на `/api/sv` (анонимно, парсит сервер), а бои —
-на `/api/combat/sv` с **персональным ключом** `rp_…` (сайт → профиль →
-API-ключи): по ключу определяется владелец заходов. Ответ приходит сразу со
-счётчиками `runs / runs_new / runs_skipped / encounters / entries / spells`,
-опрашивать нечего — файл боёв маленький.
+`NearbySpy.lua` goes to `/api/sv` (anonymously, the server parses it), while
+fights go to `/api/combat/sv` with a **personal key** `rp_…` (site → profile →
+API keys): the key identifies the owner of the runs. The response comes back
+immediately with the counters
+`runs / runs_new / runs_skipped / encounters / entries / spells`, there is
+nothing to poll — the combat file is small.
 
-`wowrealmpulse combat` берёт ключ из `--key`, иначе из `RP_API_KEY`
-(то же имя, что у старого `upload_combat.py`), иначе из `WOWREALMPULSE_COMBAT_KEY`.
-В окне ключ вводится в настройках, кнопка «Выгрузить бои» появляется у файла
-`RealmPulse.lua`; автослежение по-прежнему отправляет только NearbySpy.
+`wowrealmpulse combat` takes the key from `--key`, otherwise from `RP_API_KEY`
+(the same name the old `upload_combat.py` used), otherwise from
+`WOWREALMPULSE_COMBAT_KEY`. In the window the key is entered in the settings and
+the "Upload fights" button appears next to the `RealmPulse.lua` file;
+auto-watch still uploads NearbySpy only.
 
-⚠️ **Прокси в окружении ломает выгрузку.** Если задан `HTTPS_PROXY` (например,
-оставшийся от другого инструмента), `ureq` ходит через него и получает
-`Connection refused`. Проверка: `env | grep -i proxy`. Для локального запуска
-CLI либо убрать переменные, либо добавить сайт в `NO_PROXY`.
+⚠️ **A proxy in the environment breaks uploads.** If `HTTPS_PROXY` is set (for
+example left over from another tool), `ureq` goes through it and gets
+`Connection refused`. Check with `env | grep -i proxy`. For a local CLI run,
+either unset the variables or add the site to `NO_PROXY`.
 
-⚠️ **Сборка окна требует системного webview.** На Debian/Ubuntu без
-`libwebkit2gtk-4.1-dev` `cargo build` в `src-tauri` не соберётся; ядро и CLI
-(`cargo test --workspace` в корне) от этого не зависят — `src-tauri` объявляет
-собственный `[workspace]`.
+⚠️ **Building the window requires a system webview.** On Debian/Ubuntu without
+`libwebkit2gtk-4.1-dev`, `cargo build` in `src-tauri` will not build; the core
+and the CLI (`cargo test --workspace` in the root) do not depend on it —
+`src-tauri` declares its own `[workspace]`.
 
-## Лимиты сервера, которые клиент обязан уважать
+## Server limits the client must respect
 
-| Что | Значение | Как клиент это учитывает |
+| What | Value | How the client handles it |
 |---|---|---|
-| Размер файла | 128 МБ | проверка до отправки |
-| Частота | 6/мин и 10/час на IP | локальная память по `sha256`: неизменённый файл не отправляется |
-| Дубликат | `409` по `sha256` | не ошибка: файл уже принят, повтор не нужен |
+| File size | 128 MB | checked before uploading |
+| Rate | 6/min and 10/hour per IP | local memory by `sha256`: an unchanged file is not uploaded |
+| Duplicate | `409` by `sha256` | not an error: the file was already accepted, no repeat needed |
 
-## Где ищется игра
+## Where the game is looked for
 
-Не «угадываем путь», а перебираем известные места и проверяем структуру
-(`<корень>/<флейвор>/WTF/Account/<аккаунт>/SavedVariables`):
+We do not "guess the path": we walk known locations and verify the structure
+(`<root>/<flavour>/WTF/Account/<account>/SavedVariables`):
 
 - **macOS**: `/Applications/World of Warcraft`, `~/Applications/…`,
   `~/Games/…`, `/Volumes/*/World of Warcraft`, `/Volumes/*/games/World of Warcraft`
-  (внешние диски — обычное дело);
-- **Windows**: `%ProgramFiles%`, `%ProgramFiles(x86)%`, `%ProgramW6432%` и
+  (external disks are the normal case);
+- **Windows**: `%ProgramFiles%`, `%ProgramFiles(x86)%`, `%ProgramW6432%` and
   `D:\…Z:\` (`World of Warcraft`, `Games\World of Warcraft`);
 - **Linux**: `~/Games/…`, `~/.wine/drive_c/…`, Steam
-  `steamapps/compatdata/*/pfx/drive_c/…`, Lutris-префиксы.
+  `steamapps/compatdata/*/pfx/drive_c/…`, Lutris prefixes.
 
-Флейвор определяется по наличию `WTF`, а не по имени каталога, поэтому
-`_retail_`, `_forever_`, `_classic_era_`, `_ptr_` и будущие варианты
-подхватываются без правок кода.
+A flavour is identified by the presence of `WTF`, not by the directory name, so
+`_retail_`, `_forever_`, `_classic_era_`, `_ptr_` and future variants are picked
+up without code changes.
 
-Переопределение для тестов и нестандартных установок:
-
-```
-WOWREALMPULSE_ROOTS="/путь/к/World of Warcraft"   # несколько — через ':' (';' в Windows)
-WOWREALMPULSE_STATE=/путь/state.json              # где хранить историю
-```
-
-## Сборка
+Override for tests and unusual installations:
 
 ```
-rustup  # 1.75+ (проверено на 1.100.1 Linux и 1.96.0 macOS)
+WOWREALMPULSE_ROOTS="/path/to/World of Warcraft"   # several — separated by ':' (';' on Windows)
+WOWREALMPULSE_STATE=/path/state.json               # where to keep the history
+```
+
+## Building
+
+```
+rustup  # 1.75+ (verified on 1.100.1 Linux and 1.96.0 macOS)
 cargo build --release
 cargo test
 ```
 
-Бинарь: `target/release/wowrealmpulse`. Кросс-компиляции нет — каждая ОС собирается
-на своей (для Tauri-оболочки это же ограничение даёт CI-матрица).
+Binary: `target/release/wowrealmpulse`. There is no cross-compilation — each OS
+is built on its own machine (the same restriction is handled by the CI matrix for
+the Tauri shell).
 
-## Окно (M2): Tauri 2 + Svelte 5
+## Window (M2): Tauri 2 + Svelte 5
 
-То же ядро, но с интерфейсом: найдённые клиенты, кнопка «Выгрузить»,
-прогресс по стадиям, история отправок и настройки. Трей-иконка с пунктами
-«Открыть», «Выгрузить сейчас», «Выход»; автослежение опрашивает mtime раз в
-N секунд и выгружает изменившийся `NearbySpy.lua`.
+The same core, but with an interface: found clients, an "Upload" button,
+per-stage progress, upload history and settings. A tray icon with "Open",
+"Upload now" and "Quit"; auto-watch polls mtime every N seconds and uploads a
+changed `NearbySpy.lua`.
 
 ```
-src-tauri/          # окно: команды, трей, слежение (свой cargo-workspace)
-├── src/lib.rs      # scan_clients / upload / history / settings_*
-├── src/settings.rs # settings.json рядом с state.json
-├── src/watcher.rs  # опрос mtime в отдельном потоке
-└── tauri.conf.json # beforeBuildCommand → ui/ (npm run build:ui)
-ui/                 # интерфейс: Svelte 5 (runes) + TypeScript + Vite
-├── src/screens/    # «Статус» и «Настройки»
-└── src/lib/        # типы serde-структур, обёртки invoke/listen, форматтеры
+src-tauri/            # window: commands, tray, watcher (its own cargo workspace)
+├── src/lib.rs        # scan_clients / upload / history / settings_*
+├── src/settings.rs   # settings.json next to state.json
+├── src/watcher.rs    # mtime polling in a separate thread
+└── tauri.conf.json   # beforeBuildCommand → ui/ (npm run build:ui)
+ui/                   # front end: Svelte 5 (runes) + TypeScript + Vite
+├── src/screens/      # "Status" and "Settings"
+└── src/lib/          # serde struct types, invoke/listen wrappers, formatters
 ```
 
-Почему `src-tauri` вне корневого workspace: ему нужны системные библиотеки
-WebView (webkit2gtk/gtk). Иначе `cargo test` в корне падал бы на линковке GUI,
-хотя ядро и CLI от него не зависят.
+Why `src-tauri` is outside the root workspace: it needs the system WebView
+libraries (webkit2gtk/gtk). Otherwise `cargo test` in the root would fail at the
+GUI link step, even though the core and the CLI do not depend on it.
 
-Сборка и проверки:
+Build and checks:
 
 ```
 npm install && npm install --prefix ui
 npm run build:ui            # svelte-check + vite build → ui/dist
 
-# Linux: нужен webkit2gtk-4.1; без этих пакетов cargo check для окна не пройдёт
+# Linux: webkit2gtk-4.1 is required; without these packages cargo check for the window fails
 sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev \
                  libayatana-appindicator3-dev librsvg2-dev patchelf
 cd src-tauri && cargo check
 
-npm run tauri dev           # окно с горячей перезагрузкой фронта
-npm run tauri build         # установщики в src-tauri/target/release/bundle
+npm run tauri dev           # window with front-end hot reload
+npm run tauri build         # installers in src-tauri/target/release/bundle
 ```
 
-Ядро и CLI по-прежнему проверяются без GUI: `cargo test --workspace` в корне.
-CI (`.github/workflows/build.yml`) собирает окно на ubuntu-22.04,
-windows-latest и macos-latest через `tauri-apps/tauri-action` и складывает
-бандлы в артефакты.
+The core and the CLI are still verified without the GUI: `cargo test --workspace`
+in the root. CI (`.github/workflows/build.yml`) builds the window on
+ubuntu-24.04, windows-latest and macos-latest through
+`tauri-apps/tauri-action` and stores the bundles as artifacts.
 
-Настройки окна — `settings.json` в каталоге данных ОС (рядом с `state.json`):
-адрес сайта, автослежение, интервал, ключ `rp_…`. Ключ пока только хранится:
-файловый канал боёв (`docs/combat-file-channel.md`) не готов, поэтому
-RealmPulse в окне помечен «канал в разработке».
+Window settings live in `settings.json` in the OS data directory (next to
+`state.json`): site address, auto-watch, interval, `rp_…` key. The key is used by
+the combat file channel (`docs/combat-file-channel.md`): the "Upload fights"
+button sits next to `RealmPulse.lua` in the status screen.
 
-## Состав
+## Layout
 
 ```
 desktop/
 ├── core/            # wowrealmpulse-core: discovery, upload, state
 │   ├── src/
-│   └── tests/       # 19 тестов: дерево клиентов, история, живой HTTP-стаб
-├── cli/             # wowrealmpulse-cli: подкоманды scan/upload/auto/watch/history
-├── src-tauri/       # окно Tauri 2: команды, трей, автослежение
+│   └── tests/       # 22 tests: client tree, history, live HTTP stub
+├── cli/             # wowrealmpulse-cli: scan/upload/auto/watch/history subcommands
+├── src-tauri/       # Tauri 2 window: commands, tray, auto-watch
 └── ui/              # Svelte 5 + TypeScript + Vite
 ```
 
-Дальше по плану: файловый канал для боёв (M1b), установщики в GitHub Releases
-и страница `/download` на сайте (M3).
+Planned next: installers in GitHub Releases and a `/download` page on the site
+(M3).

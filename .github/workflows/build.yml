@@ -1,13 +1,14 @@
 name: build
 
-# Сборка окна на трёх ОС. Проверяем не только Rust-ядро (оно платформонезависимо),
-# но и линковку против настоящих WebView: на Linux это webkit2gtk, и именно там
-# чаще всего ломается то, что на macOS собирается с первого раза.
+# Build the window on three OSes. We verify not only the Rust core (it is
+# platform-independent) but also linking against real WebViews: on Linux that is
+# webkit2gtk, and that is where what builds first time on macOS most often breaks.
 on:
   push:
     branches: [master, main]
-    # Тег — это релиз: установщики уезжают в GitHub Releases, откуда их
-    # скачивает страница /download на сайте. Без тега собираем, но не публикуем.
+    # A tag is a release: installers go to GitHub Releases, from where the
+    # /download page of the site fetches them. Without a tag we build but do not
+    # publish.
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
@@ -16,9 +17,9 @@ concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
 
-# Без этого создание релиза падает с 403: у репозиториев, созданных после
-# 2023 года, GITHUB_TOKEN по умолчанию read-only, а tauri-action пишет релиз
-# и ассеты от его имени.
+# Without this, creating a release fails with 403: for repositories created after
+# 2023 GITHUB_TOKEN is read-only by default, while tauri-action creates the
+# release and assets in its name.
 permissions:
   contents: write
 
@@ -28,18 +29,19 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # ubuntu-24.04 — здесь libwebkit2gtk-4.1-dev есть гарантированно.
-          # На 22.04 пакет 4.1 зависит от обновлений репозитория и в части
-          # образов отсутствует: apt падает, и job умирает до сборки.
+          # ubuntu-24.04 — libwebkit2gtk-4.1-dev is guaranteed to be there.
+          # On 22.04 the 4.1 package depends on repository updates and is missing
+          # from some images: apt fails and the job dies before the build.
           - os: ubuntu-24.04
             label: linux-x64
             args: ""
           - os: windows-latest
             label: windows-x64
             args: ""
-          # universal: один dmg и для Apple Silicon, и для Intel. Отдельный
-          # macos-13 (x64) рано или поздно снимут с раннеров, а сборка двух
-          # целей на arm64-раннере даёт тот же результат без этой зависимости.
+          # universal: one dmg for both Apple Silicon and Intel. A separate
+          # macos-13 (x64) runner will be retired sooner or later, and building
+          # both targets on an arm64 runner gives the same result without that
+          # dependency.
           - os: macos-latest
             label: macos-universal
             args: "--target universal-apple-darwin"
@@ -48,7 +50,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Linux — библиотеки WebView и трея
+      - name: Linux — WebView and tray libraries
         if: matrix.label == 'linux-x64'
         run: |
           sudo apt-get update
@@ -62,14 +64,14 @@ jobs:
       - name: Rust
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Rust — цели universal-сборки macOS
+      - name: Rust — macOS universal build targets
         if: matrix.label == 'macos-universal'
         run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
 
-      - name: Кэш cargo
+      - name: Cargo cache
         uses: Swatinem/rust-cache@v2
         with:
-          # src-tauri живёт в отдельном workspace, поэтому кэшей два.
+          # src-tauri lives in its own workspace, hence two caches.
           workspaces: |
             . -> target
             src-tauri -> target
@@ -83,37 +85,37 @@ jobs:
             package-lock.json
             ui/package-lock.json
 
-      - name: Зависимости фронта
+      - name: Front-end dependencies
         run: |
           npm ci
           npm ci --prefix ui
 
-      # Ядро и CLI не зависят от GUI: их тесты должны быть зелёными
-      # до сборки окна, иначе падение будет выглядеть как проблема Tauri.
-      - name: Тесты ядра и CLI
+      # The core and the CLI do not depend on the GUI: their tests must be green
+      # before the window is built, otherwise a failure looks like a Tauri problem.
+      - name: Core and CLI tests
         run: cargo test --workspace
 
-      - name: Сборка окна
+      - name: Build the window
         id: tauri
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           args: ${{ matrix.args }}
-          # Публикация только по тегу: пустой tagName → action собирает и
-          # ничего не выпускает. Черновик, чтобы релиз не выглядел готовым
-          # раньше, чем проверены все три платформы.
+          # Publishing only on a tag: an empty tagName makes the action build and
+          # release nothing. A draft, so the release does not look ready before
+          # all three platforms are verified.
           tagName: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}
           releaseName: ${{ startsWith(github.ref, 'refs/tags/v') && format('wowrealmpulse {0}', github.ref_name) || '' }}
           releaseDraft: true
           prerelease: false
 
-      - name: Артефакты
+      - name: Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: wowrealmpulse-${{ matrix.label }}
-          # ** — потому что universal-сборка кладёт бандлы в
-          # target/universal-apple-darwin/release/bundle, а обычная — в
+          # ** because a universal build puts the bundles in
+          # target/universal-apple-darwin/release/bundle, while a normal one uses
           # target/release/bundle.
           path: |
             src-tauri/target/**/release/bundle/**

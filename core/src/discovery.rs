@@ -1,13 +1,15 @@
-//! Поиск установленных клиентов WoW и файлов SavedVariables.
+//! Finding installed WoW clients and their SavedVariables files.
 //!
-//! Клиент ставится куда угодно: на macOS часто на внешний диск (/Volumes/…),
-//! на Windows — на любой из дисков, на Linux — внутрь Wine/Proton-префикса
-//! Steam или Lutris. Поэтому «угадать путь» нельзя: перебираем известные
-//! места, а найденное проверяем по структуре каталогов, а не по имени игры.
+//! The game can live anywhere: on macOS it is often on an external disk
+//! (/Volumes/…), on Windows on any of the drives, on Linux inside a Wine/Proton
+//! prefix managed by Steam or Lutris. So guessing a path is not an option: we
+//! walk known locations and verify each candidate by its directory structure,
+//! not by the name of the game.
 //!
-//! Структура, по которой узнаём клиент:
+//! The structure that identifies a client:
 //!   <install>/<flavour>/WTF/Account/<ACCOUNT>/SavedVariables/<Name>.lua
-//! Признак флейвора — наличие подкаталога WTF, а не имя `_retail_`.
+//! A flavour is recognised by the presence of a WTF subdirectory, not by the
+//! name `_retail_`.
 
 use serde::Serialize;
 use std::collections::HashSet;
@@ -15,7 +17,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-/// Имена файлов, которые нас интересуют, и короткий ключ для UI.
+/// File names we care about, with a short key for the UI.
 pub const SV_NAMES: [(&str, &str); 2] = [
     ("NearbySpy.lua", "nearbyspy"),
     ("RealmPulse.lua", "realmpulse"),
@@ -27,7 +29,7 @@ pub struct SvFile {
     pub kind: String,
     pub path: PathBuf,
     pub size: u64,
-    /// unix-время последней записи (секунды), 0 если не удалось прочитать
+    /// unix mtime in seconds, 0 when the timestamp could not be read
     pub modified: u64,
     pub flavor: String,
     pub account: String,
@@ -35,7 +37,7 @@ pub struct SvFile {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Client {
-    /// Каталог установки (там, где лежат _retail_/_forever_/…)
+    /// Install directory (the one holding _retail_/_forever_/…)
     pub root: PathBuf,
     pub flavor: String,
     pub account: String,
@@ -45,7 +47,7 @@ pub struct Client {
 }
 
 impl Client {
-    /// Самая свежая запись среди найденных файлов.
+    /// The freshest of the files found for this client.
     pub fn newest(&self) -> Option<&SvFile> {
         [self.nearbyspy.as_ref(), self.realmpulse.as_ref()]
             .into_iter()
@@ -54,13 +56,13 @@ impl Client {
     }
 }
 
-/// Корни, которые имеет смысл смотреть на этой ОС. Отсутствие каталога —
-/// норма, а не ошибка: список всегда шире реальности.
+/// Roots worth looking at on this OS. A missing directory is normal, not an
+/// error: the list is always wider than reality.
 pub fn default_roots() -> Vec<PathBuf> {
     let mut roots: Vec<PathBuf> = Vec::new();
 
-    // Явный список через переменную окружения: разделитель ':' на unix,
-    // ';' на Windows (там двоеточие — часть пути).
+    // Explicit list from an environment variable: ':' as separator on unix,
+    // ';' on Windows (where a colon is part of the path).
     if let Some(raw) = std::env::var_os("WOWREALMPULSE_ROOTS") {
         let sep = if cfg!(windows) { ';' } else { ':' };
         for part in raw.to_string_lossy().split(sep) {
@@ -77,7 +79,7 @@ pub fn default_roots() -> Vec<PathBuf> {
             roots.push(home.join("Applications/World of Warcraft"));
             roots.push(home.join("Games/World of Warcraft"));
         }
-        // Внешние диски: /Volumes/<disk>/World of Warcraft и .../games/World of Warcraft
+        // External disks: /Volumes/<disk>/World of Warcraft and .../games/World of Warcraft
         if let Ok(entries) = fs::read_dir("/Volumes") {
             for entry in entries.flatten() {
                 let vol = entry.path();
@@ -110,7 +112,7 @@ pub fn default_roots() -> Vec<PathBuf> {
                 home.join(".wine/drive_c/Program Files (x86)/World of Warcraft"),
             );
             roots.push(home.join(".wine/drive_c/World of Warcraft"));
-            // Steam и Lutris держат игру в префиксе: .../compatdata/<appid>/pfx/drive_c/…
+            // Steam and Lutris keep the game inside a prefix: .../compatdata/<appid>/pfx/drive_c/…
             let steam_bases = [
                 home.join(".steam/steam"),
                 home.join(".local/share/Steam"),
@@ -139,13 +141,13 @@ pub fn default_roots() -> Vec<PathBuf> {
     roots
 }
 
-/// Поиск по стандартным местам текущей ОС.
+/// Search the standard locations of the current OS.
 pub fn discover() -> Vec<Client> {
     discover_in(&default_roots())
 }
 
-/// Поиск по заданным корням. Отдельная функция — чтобы тесты работали на
-/// синтетическом дереве каталогов, не завися от установленной игры.
+/// Search the given roots. A separate function so tests can run on a synthetic
+/// directory tree instead of depending on an installed game.
 pub fn discover_in(roots: &[PathBuf]) -> Vec<Client> {
     let mut seen: HashSet<PathBuf> = HashSet::new();
     let mut out: Vec<Client> = Vec::new();
@@ -165,8 +167,8 @@ pub fn discover_in(roots: &[PathBuf]) -> Vec<Client> {
     out
 }
 
-/// Корень может быть как каталогом установки (внутри несколько флейворов),
-/// так и самим флейвором (`…/_forever_`). Понимаем оба случая.
+/// A root can be either an install directory (containing several flavours) or
+/// a flavour itself (`…/_forever_`). Both cases are handled.
 pub fn scan_root(root: &Path) -> Vec<Client> {
     let mut out = Vec::new();
     if is_flavor_dir(root) {
@@ -185,8 +187,9 @@ pub fn scan_root(root: &Path) -> Vec<Client> {
     out
 }
 
-/// Флейвор узнаём по наличию WTF — имя каталога (`_retail_`, `_forever_`,
-/// `_classic_era_`, `_ptr_`) может быть любым и меняется между версиями.
+/// A flavour is recognised by the presence of WTF: the directory name
+/// (`_retail_`, `_forever_`, `_classic_era_`, `_ptr_`) can be anything and
+/// changes between game versions.
 fn is_flavor_dir(path: &Path) -> bool {
     path.join("WTF").is_dir()
 }
@@ -260,7 +263,7 @@ fn read_sv(path: &Path, kind: &str, flavor: &str, account: &str) -> Option<SvFil
     })
 }
 
-/// Самый свежий файл во всём наборе — то, что предлагаем отправить первым.
+/// The freshest file across the whole set — the one we offer to send first.
 pub fn newest_overall(clients: &[Client]) -> Option<SvFile> {
     clients
         .iter()

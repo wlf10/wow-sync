@@ -1,5 +1,6 @@
-// Тонкая обёртка над invoke/listen: имена команд и событий собраны в одном
-// месте, чтобы рассинхрон с src-tauri был виден сразу, а не по пустому экрану.
+// Thin wrapper over invoke/listen: command and event names are collected in one
+// place so a mismatch with src-tauri shows up immediately instead of as an empty
+// screen.
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type {
@@ -14,7 +15,7 @@ import type {
   WatchTick
 } from './types';
 
-/** Окно открыто внутри Tauri, а не просто в браузере (vite dev без оболочки). */
+/** The window runs inside Tauri, not just in a browser (vite dev without the shell). */
 export const isTauri = (): boolean =>
   typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
@@ -23,7 +24,7 @@ export const api = {
   upload: (path: string, site?: string, force = false): Promise<UploadResult> =>
     invoke('upload', { path, site: site ?? null, force }),
   uploadNewest: (): Promise<UploadResult> => invoke('upload_newest_cmd'),
-  /** Бои RealmPulse: путь необязателен, без него берётся самый свежий файл. */
+  /** RealmPulse fights: the path is optional, without it the freshest file is used. */
   uploadCombat: (path?: string, site?: string): Promise<CombatResult> =>
     invoke('upload_combat', { path: path ?? null, site: site ?? null }),
   history: (): Promise<UploadRecord[]> => invoke('history'),
@@ -33,7 +34,7 @@ export const api = {
   settingsSave: (settings: Settings): Promise<Settings> => invoke('settings_save', { settings })
 };
 
-/** Подписки с автоотпиской: возвращает функцию, которую зовут при размонтировании. */
+/** Subscriptions with auto-unsubscribe: returns a function to call on unmount. */
 export function onProgress(cb: (p: Progress) => void): Promise<UnlistenFn> {
   return listen<Progress>('upload://progress', (e) => cb(e.payload));
 }

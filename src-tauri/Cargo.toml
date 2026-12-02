@@ -1,24 +1,24 @@
 [package]
 name = "wowrealmpulse-desktop"
-description = "Окно выгрузки SavedVariables на foragerstats.com"
+description = "Tauri window that uploads SavedVariables to foragerstats.com"
 version = "0.2.0"
 edition = "2021"
 license = "MIT"
 authors = ["Valerii Malyshev"]
 repository = "https://github.com/wlf10/wow-sync"
 
-# Собственное пространство: tauri тянет webkit2gtk/gtk, и корневой workspace
-# (core + cli, `cargo test` на любом хосте) не должен от этого зависеть.
+# Its own workspace: tauri pulls in webkit2gtk/gtk, and the root workspace
+# (core + cli, `cargo test` on any host) must not depend on them.
 [workspace]
 
-# Имя бинаря совпадает с productName в tauri.conf.json: иначе установщик
-# ищет не тот файл, и «собралось» не значит «запустилось».
+# The binary name matches productName in tauri.conf.json: otherwise the installer
+# looks for a different file, and "it built" does not mean "it starts".
 [[bin]]
 name = "wowrealmpulse"
 path = "src/main.rs"
 
 [lib]
-# Имя без дефисов: его ждёт main.rs и мобильные цель-обёртки Tauri.
+# A name without dashes: main.rs and the mobile target wrappers of Tauri expect it.
 name = "wowrealmpulse_desktop_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
@@ -26,7 +26,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2.8", features = [] }
 
 [dependencies]
-# tray-icon — единственная необязательная фича, которая нам нужна: без неё нет TrayIconBuilder.
+# tray-icon is the only optional feature we need: without it there is no TrayIconBuilder.
 tauri = { version = "2.13", features = ["tray-icon"] }
 tauri-plugin-autostart = "2.7"
 tauri-plugin-notification = "2.8"
@@ -36,10 +36,12 @@ serde_json = "1.0"
 wowrealmpulse-core = { path = "../core" }
 
 [features]
-# Без этой фичи сборка считается РАЗРАБОТЧЕСКОЙ: tauri-macros берёт признак
-# dev из `cfg!(not(feature = "custom-protocol"))`, а в dev-режиме фронт не
-# вшивается и окно грузит devUrl (http://localhost:1420). Снаружи это выглядит
-# как белый экран с «Could not connect to localhost». Tauri CLI включает фичу
-# сам, а голый `cargo build --release` — нет, поэтому её надо передавать явно:
+# Without this feature the build counts as a DEVELOPMENT build: tauri-macros
+# takes the dev flag from `cfg!(not(feature = "custom-protocol"))`, and in dev
+# mode the front end is not embedded and the window loads devUrl
+# (http://localhost:1420). From the outside that looks like a white screen
+# saying "Could not connect to localhost". The Tauri CLI enables the feature by
+# itself, but a bare `cargo build --release` does not, so it has to be passed
+# explicitly:
 #   cargo build --release --features custom-protocol
 custom-protocol = ["tauri/custom-protocol"]

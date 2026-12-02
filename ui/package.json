@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.2.0",
   "type": "module",
-  "description": "Интерфейс окна wowrealmpulse (Svelte 5 + Vite)",
+  "description": "Window UI for wowrealmpulse (Svelte 5 + Vite)",
   "scripts": {
     "dev": "vite",
     "build": "svelte-check --tsconfig ./tsconfig.json && vite build",

@@ -1,9 +1,9 @@
-//! Поиск клиентов на синтетическом дереве каталогов.
+//! Client discovery on a synthetic directory tree.
 //!
-//! Живую игру в тестах не поднимаем: важно, что структура
-//! <root>/<flavour>/WTF/Account/<acc>/SavedVariables распознаётся, а мусор —
-//! нет. Имена флейворов и аккаунтов специально нестандартные: код не должен
-//! полагаться на `_retail_` или на имя аккаунта.
+//! No live game is started in tests: what matters is that the structure
+//! <root>/<flavour>/WTF/Account/<acc>/SavedVariables is recognised and junk is
+//! not. Flavour and account names are deliberately non-standard: the code must
+//! not rely on `_retail_` or on an account name.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -62,7 +62,7 @@ fn accepts_flavour_directory_as_root() {
     );
 
     let direct = scan_root(&flavor);
-    assert_eq!(direct.len(), 1, "флейвор как корень должен распознаваться");
+    assert_eq!(direct.len(), 1, "a flavour used as a root must be recognised");
     assert_eq!(direct[0].flavor, "_retail_");
 
     let via_parent = scan_root(tmp.path());
@@ -75,12 +75,12 @@ fn ignores_directories_without_wtf() {
     let root = tmp.path().join("WoW");
     fs::create_dir_all(root.join("_retail_/Logs")).unwrap();
     fs::create_dir_all(root.join("Launcher")).unwrap();
-    // Файл лежит на месте, но структуры WTF/Account нет — это не клиент.
+    // The file is in place, but there is no WTF/Account structure — not a client.
     fs::create_dir_all(root.join("_retail_/SavedVariables")).unwrap();
     fs::write(root.join("_retail_/SavedVariables/NearbySpy.lua"), "x").unwrap();
 
     let clients = discover_in(&[root.clone()]);
-    assert!(clients.is_empty(), "каталог без WTF не считается клиентом");
+    assert!(clients.is_empty(), "a directory without WTF is not a client");
 }
 
 #[test]
@@ -112,7 +112,7 @@ fn duplicate_roots_do_not_duplicate_clients() {
     make_account(&root, "_forever_", "A1", &[("NearbySpy.lua", "a")]);
 
     let clients = discover_in(&[root.clone(), root.clone(), root]);
-    assert_eq!(clients.len(), 1, "один и тот же sv_dir не должен дублироваться");
+    assert_eq!(clients.len(), 1, "the same sv_dir must not be duplicated");
 }
 
 #[test]
@@ -127,6 +127,6 @@ fn newest_overall_picks_fresh_file() {
     fs::write(new_sv.join("RealmPulse.lua"), "rp").unwrap();
 
     let clients = discover_in(&[root]);
-    let newest = newest_overall(&clients).expect("должен найтись самый свежий файл");
+    let newest = newest_overall(&clients).expect("the freshest file must be found");
     assert_eq!(newest.path, new_sv.join("RealmPulse.lua"));
 }

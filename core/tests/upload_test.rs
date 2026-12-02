@@ -1,8 +1,9 @@
-//! Отправка SV на локальный HTTP-стаб: проверяем реальный провод.
+//! Uploading an SV to a local HTTP stub: we test the real wire.
 //!
-//! Смотреть в код недостаточно: важно, что уходит именно multipart с полем
-//! "sv", внутри — gzip, а статус опрашивается по паре id+sha256. Поэтому
-//! тест поднимает TCP-сервер и читает то, что клиент реально отправил.
+//! Reading the code is not enough: what matters is that exactly a multipart with
+//! the field "sv" goes out, that the payload is gzip inside, and that the status
+//! is polled by the id+sha256 pair. So the test starts a TCP server and reads
+//! what the client actually sent.
 
 use flate2::read::GzDecoder;
 use std::io::{Read, Write};
@@ -23,19 +24,19 @@ struct Stub {
 
 impl Stub {
     fn join(self) -> Vec<Req> {
-        self.handle.join().expect("стаб упал")
+        self.handle.join().expect("the stub panicked")
     }
 }
 
-/// Поднимает сервер, который отдаёт заранее заданные ответы по порядку
-/// соединений и записывает все запросы.
+/// Starts a server that answers with the prepared responses in connection
+/// order and records every request.
 fn stub(responses: Vec<(u16, &'static str)>) -> Stub {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap();
     let handle = thread::spawn(move || {
         let mut reqs = Vec::new();
         for (code, body) in responses {
-            let (mut stream, _) = listener.accept().expect("клиент не подключился");
+            let (mut stream, _) = listener.accept().expect("the client did not connect");
             let req = read_request(&mut stream);
             let status = match code {
                 200 => "200 OK",
@@ -44,7 +45,7 @@ fn stub(responses: Vec<(u16, &'static str)>) -> Stub {
                 409 => "409 Conflict",
                 413 => "413 Payload Too Large",
                 429 => "429 Too Many Requests",
-                other => panic!("стаб не умеет код {other}"),
+                other => panic!("the stub does not know status {other}"),
             };
             let resp = format!(
                 "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
@@ -90,7 +91,7 @@ fn read_request(stream: &mut TcpStream) -> Req {
         }
         let n = stream.read(&mut tmp).unwrap();
         if n == 0 {
-            panic!("соединение закрыто до конца заголовков");
+            panic!("connection closed before the end of the headers");
         }
         buf.extend_from_slice(&tmp[..n]);
     };
@@ -105,19 +106,19 @@ fn read_request(stream: &mut TcpStream) -> Req {
                     break p;
                 }
                 let n = stream.read(&mut tmp).unwrap();
-                assert!(n > 0, "обрыв внутри chunked-тела");
+                assert!(n > 0, "truncated inside a chunked body");
                 body.extend_from_slice(&tmp[..n]);
             };
             let size_line = String::from_utf8_lossy(&body[..line_end]).to_string();
             let size = usize::from_str_radix(size_line.split(';').next().unwrap().trim(), 16)
-                .expect("размер чанка не hex");
+                .expect("chunk size is not hex");
             body.drain(..line_end + 2);
             if size == 0 {
                 break;
             }
             while body.len() < size + 2 {
                 let n = stream.read(&mut tmp).unwrap();
-                assert!(n > 0, "обрыв внутри чанка");
+                assert!(n > 0, "truncated inside a chunk");
                 body.extend_from_slice(&tmp[..n]);
             }
             out.extend_from_slice(&body[..size]);
@@ -125,7 +126,7 @@ fn read_request(stream: &mut TcpStream) -> Req {
         }
         body = out;
     } else {
-        // У GET тела нет вовсе: Content-Length отсутствует, и это нормально.
+        // A GET has no body at all: Content-Length is absent, and that is fine.
         let is_get = head.starts_with("GET ") || head.starts_with("HEAD ");
         let len = header_value(&head, "content-length")
             .and_then(|v| v.parse::<usize>().ok())
@@ -135,7 +136,7 @@ fn read_request(stream: &mut TcpStream) -> Req {
         } else {
             while body.len() < len {
                 let n = stream.read(&mut tmp).unwrap();
-                assert!(n > 0, "обрыв внутри тела");
+                assert!(n > 0, "truncated inside the body");
                 body.extend_from_slice(&tmp[..n]);
             }
             body.truncate(len);
@@ -145,28 +146,29 @@ fn read_request(stream: &mut TcpStream) -> Req {
     Req { head, body }
 }
 
-/// Достаёт из multipart-тела первый файл: его заголовки и байты.
+/// Extracts the first file from a multipart body: its headers and its bytes.
 fn multipart_file(head: &str, body: &[u8]) -> (String, Vec<u8>) {
-    let ct = header_value(head, "content-type").expect("нет content-type");
+    let ct = header_value(head, "content-type").expect("no content-type");
     assert!(
         ct.starts_with("multipart/form-data"),
-        "ожидался multipart, пришло {ct}"
+        "expected multipart, got {ct}"
     );
     let boundary = ct
         .split("boundary=")
         .nth(1)
-        .expect("нет boundary")
+        .expect("no boundary")
         .trim()
         .trim_matches('"')
         .to_string();
     let delim = format!("--{boundary}");
-    let start = find_sub(body, delim.as_bytes()).expect("нет boundary в теле") + delim.len();
-    let hdr_end = find_sub(&body[start..], b"\r\n\r\n").expect("нет конца заголовков части") + start;
+    let start = find_sub(body, delim.as_bytes()).expect("no boundary in the body") + delim.len();
+    let hdr_end =
+        find_sub(&body[start..], b"\r\n\r\n").expect("no end of part headers") + start;
     let part_headers = String::from_utf8_lossy(&body[start..hdr_end]).to_string();
     let data_start = hdr_end + 4;
-    let next = find_sub(&body[data_start..], delim.as_bytes()).expect("нет закрывающего boundary")
+    let next = find_sub(&body[data_start..], delim.as_bytes()).expect("no closing boundary")
         + data_start;
-    let data = body[data_start..next - 2].to_vec(); // -2: \r\n перед boundary
+    let data = body[data_start..next - 2].to_vec(); // -2: the \r\n before the boundary
     (part_headers, data)
 }
 
@@ -204,7 +206,7 @@ fn uploads_gzip_multipart_and_waits_for_status() {
     let uploader = Uploader::new(&url);
     let outcome = uploader
         .upload_bytes("NearbySpy.lua", SV_TEXT.as_bytes(), &sha, Duration::from_secs(10))
-        .expect("загрузка должна пройти");
+        .expect("the upload must succeed");
 
     match outcome {
         Outcome::Done(rec) => {
@@ -216,30 +218,30 @@ fn uploads_gzip_multipart_and_waits_for_status() {
             assert_eq!(rec.sha256, sha);
             assert_eq!(rec.bytes, SV_TEXT.len() as u64);
         }
-        other => panic!("ожидался Outcome::Done, пришло {other:?}"),
+        other => panic!("expected Outcome::Done, got {other:?}"),
     }
 
     let reqs = stub.join();
-    assert_eq!(reqs.len(), 2, "POST и один опрос статуса");
+    assert_eq!(reqs.len(), 2, "a POST and one status poll");
 
     let post = &reqs[0];
     assert!(post.head.starts_with("POST /api/sv "), "{}", post.head);
     let (part_headers, data) = multipart_file(&post.head, &post.body);
     assert!(
         part_headers.contains("name=\"sv\""),
-        "поле должно называться sv: {part_headers}"
+        "the field must be named sv: {part_headers}"
     );
     assert!(
         part_headers.contains(".gz"),
-        "имя файла должно оканчиваться на .gz: {part_headers}"
+        "the file name must end in .gz: {part_headers}"
     );
-    assert_eq!(&data[..2], &[0x1f, 0x8b], "тело должно быть gzip");
-    assert_eq!(gunzip(&data), SV_TEXT.as_bytes(), "gzip должен разжиматься в исходник");
+    assert_eq!(&data[..2], &[0x1f, 0x8b], "the body must be gzip");
+    assert_eq!(gunzip(&data), SV_TEXT.as_bytes(), "gzip must unpack back to the source");
 
     let poll = &reqs[1];
     assert!(poll.head.starts_with("GET /api/sv/status?"), "{}", poll.head);
     assert!(poll.head.contains("id=42"), "{}", poll.head);
-    assert!(poll.head.contains(&sha), "в статусе должен быть sha256");
+    assert!(poll.head.contains(&sha), "the status poll must carry the sha256");
 }
 
 #[test]
@@ -253,14 +255,14 @@ fn duplicate_is_not_an_error_and_stops_polling() {
 
     let outcome = Uploader::new(&url)
         .upload_bytes("NearbySpy.lua", SV_TEXT.as_bytes(), &sha, Duration::from_secs(5))
-        .expect("409 не ошибка");
+        .expect("409 is not an error");
 
     match outcome {
         Outcome::Duplicate(from_server) => assert_eq!(from_server, sha),
-        other => panic!("ожидался Duplicate, пришло {other:?}"),
+        other => panic!("expected Duplicate, got {other:?}"),
     }
     let reqs = stub.join();
-    assert_eq!(reqs.len(), 1, "после 409 опрашивать нечего");
+    assert_eq!(reqs.len(), 1, "there is nothing to poll after a 409");
 }
 
 #[test]
@@ -278,10 +280,10 @@ fn rate_limit_surfaces_retry_hint() {
             &sha256_hex(SV_TEXT.as_bytes()),
             Duration::from_secs(5),
         )
-        .expect_err("429 должен быть ошибкой");
+        .expect_err("429 must be an error");
     match err {
         Error::RateLimited(msg) => assert!(msg.contains("6/min"), "{msg}"),
-        other => panic!("ожидался RateLimited, пришло {other:?}"),
+        other => panic!("expected RateLimited, got {other:?}"),
     }
     let _ = stub.join();
 }
@@ -291,7 +293,7 @@ fn empty_file_is_rejected_locally() {
     let uploader = Uploader::new("http://127.0.0.1:1");
     let err = uploader
         .upload_bytes("NearbySpy.lua", b"", &sha256_hex(b""), Duration::from_secs(1))
-        .expect_err("пустой файл отправлять нечего");
+        .expect_err("there is nothing to send for an empty file");
     assert!(matches!(err, Error::Rejected { .. }));
 }
 
@@ -318,19 +320,19 @@ fn failed_job_is_reported_with_server_error() {
             assert_eq!(rec.status, "failed");
             assert_eq!(rec.error.as_deref(), Some("no players table"));
         }
-        other => panic!("ожидался Done с failed-статусом, пришло {other:?}"),
+        other => panic!("expected Done with a failed status, got {other:?}"),
     }
     let _ = stub.join();
 }
 
 // ---------------------------------------------------------------------------
-// Боевой канал: RealmPulse.lua → POST /api/combat/sv с ключом rp_…
+// Combat channel: RealmPulse.lua → POST /api/combat/sv with the key rp_…
 
 const COMBAT_KEY: &str = "rp_0123456789abcdef0123456789abcdef0123456789abcdef";
 
-/// Разбор позиционного массива `runs` на клиенте не нужен — сервер отдаёт
-/// счётчики. Проверяем, что уходит именно то, что он ждёт: путь, Bearer с
-/// ключом, поле «combat» и gzip внутри.
+/// The positional `runs` array does not need to be parsed on the client — the
+/// server returns counters. We check that exactly what it expects goes out: the
+/// path, a Bearer with the key, the "combat" field and gzip inside.
 #[test]
 fn combat_upload_sends_bearer_and_combat_field() {
     let stub = stub(vec![(
@@ -341,7 +343,7 @@ fn combat_upload_sends_bearer_and_combat_field() {
 
     let summary = Uploader::new(&url)
         .upload_combat_bytes("RealmPulse.lua", SV_TEXT.as_bytes(), COMBAT_KEY)
-        .expect("боевая выгрузка должна пройти");
+        .expect("the combat upload must succeed");
 
     assert_eq!(summary.runs, 2);
     assert_eq!(summary.runs_new, 1);
@@ -350,39 +352,40 @@ fn combat_upload_sends_bearer_and_combat_field() {
     assert!(!summary.truncated);
 
     let reqs = stub.join();
-    assert_eq!(reqs.len(), 1, "боевой канал отвечает сразу, опроса нет");
+    assert_eq!(reqs.len(), 1, "the combat channel answers at once, no polling");
     let post = &reqs[0];
     assert!(post.head.starts_with("POST /api/combat/sv "), "{}", post.head);
     let want_auth = format!("Bearer {COMBAT_KEY}");
     assert_eq!(
         header_value(&post.head, "authorization").as_deref(),
         Some(want_auth.as_str()),
-        "ключ должен уходить в Authorization: Bearer"
+        "the key must go in Authorization: Bearer"
     );
 
     let (part_headers, data) = multipart_file(&post.head, &post.body);
     assert!(
         part_headers.contains("name=\"combat\""),
-        "поле должно называться combat: {part_headers}"
+        "the field must be named combat: {part_headers}"
     );
-    assert_eq!(&data[..2], &[0x1f, 0x8b], "тело должно быть gzip");
+    assert_eq!(&data[..2], &[0x1f, 0x8b], "the body must be gzip");
     assert_eq!(gunzip(&data), SV_TEXT.as_bytes());
 }
 
 #[test]
 fn combat_upload_requires_key_before_network() {
-    // Порт 1 закрыт: если код полезет в сеть, тест упадёт по таймауту, а не
-    // по понятной ошибке. Ключ проверяется ДО запроса.
+    // Port 1 is closed: if the code goes to the network, the test fails on a
+    // timeout instead of a comprehensible error. The key is checked BEFORE the
+    // request.
     let uploader = Uploader::new("http://127.0.0.1:1");
     let err = uploader
         .upload_combat_bytes("RealmPulse.lua", SV_TEXT.as_bytes(), "  ")
-        .expect_err("без ключа отправлять нечего");
+        .expect_err("there is nothing to send without a key");
     match err {
         Error::Rejected { code, detail } => {
             assert_eq!(code, "no_key");
             assert!(detail.contains("rp_"), "{detail}");
         }
-        other => panic!("ожидался Rejected/no_key, пришло {other:?}"),
+        other => panic!("expected Rejected/no_key, got {other:?}"),
     }
 }
 
@@ -396,16 +399,16 @@ fn combat_upload_surfaces_unauthorized() {
 
     let err = Uploader::new(&url)
         .upload_combat_bytes("RealmPulse.lua", SV_TEXT.as_bytes(), COMBAT_KEY)
-        .expect_err("401 должен быть ошибкой");
+        .expect_err("401 must be an error");
     match err {
         Error::Rejected { code, detail } => {
             assert_eq!(code, "unauthorized");
             assert!(
                 detail.contains("rp_"),
-                "подсказка про ключ потерялась: {detail}"
+                "the hint about the key was lost: {detail}"
             );
         }
-        other => panic!("ожидался Rejected/unauthorized, пришло {other:?}"),
+        other => panic!("expected Rejected/unauthorized, got {other:?}"),
     }
     let _ = stub.join();
 }

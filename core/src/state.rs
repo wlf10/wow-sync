@@ -1,8 +1,8 @@
-//! Локальная память об отправленных файлах.
+//! Local memory of the files already sent.
 //!
-//! Зачем: у /api/sv лимит 10 заливок в час с одного IP и дедуп по sha256.
-//! Без локальной памяти приложение на каждой перезагрузке заново гнало бы
-//! тот же файл, получало 409 и жгло часовой бюджет впустую.
+//! Why: /api/sv allows 10 uploads per hour per IP and deduplicates by sha256.
+//! Without local memory the app would push the same file again on every restart,
+//! get a 409 and waste the hourly budget for nothing.
 
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -10,7 +10,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// Сколько записей храним. Файл SV растёт, но 200 записей — это месяцы.
+/// How many records we keep. The SV file grows, but 200 records is months.
 pub const KEEP_RECORDS: usize = 200;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -18,7 +18,7 @@ pub struct UploadRecord {
     pub sha256: String,
     pub file: String,
     pub bytes: u64,
-    /// unix-время отправки (секунды)
+    /// unix time of the upload (seconds)
     pub uploaded_at: u64,
     /// "done" | "failed" | "duplicate"
     pub status: String,
@@ -41,8 +41,9 @@ pub struct Store {
 }
 
 impl Store {
-    /// Читает историю. Битый или отсутствующий файл — не ошибка: начинаем с
-    /// пустой истории, иначе повреждённый state.json навсегда блокирует запуск.
+    /// Reads the history. A corrupt or missing file is not an error: we start
+    /// with an empty history, otherwise a damaged state.json blocks startup
+    /// forever.
     pub fn load(path: &Path) -> Store {
         match fs::read_to_string(path) {
             Ok(text) => serde_json::from_str(&text).unwrap_or_default(),
@@ -50,8 +51,8 @@ impl Store {
         }
     }
 
-    /// Атомарная запись: сначала временный файл, потом rename. Обрыв на
-    /// середине не оставит полу-записанный JSON.
+    /// Atomic write: a temporary file first, then rename. A crash in the middle
+    /// never leaves a half-written JSON behind.
     pub fn save(&self, path: &Path) -> io::Result<()> {
         if let Some(dir) = path.parent() {
             if !dir.as_os_str().is_empty() {
@@ -64,14 +65,15 @@ impl Store {
         fs::rename(&tmp, path)
     }
 
-    /// Успешная отправка этого sha256 уже была?
+    /// Was a successful upload of this sha256 already recorded?
     pub fn known(&self, sha: &str) -> Option<&UploadRecord> {
         self.uploads
             .iter()
             .find(|r| r.sha256 == sha && r.status == "done")
     }
 
-    /// Новые записи сверху, дубликат по sha заменяется, хвост обрезается.
+    /// Newest records first, a duplicate sha replaces the old entry and the tail
+    /// is trimmed.
     pub fn push(&mut self, rec: UploadRecord) {
         self.uploads.retain(|r| r.sha256 != rec.sha256);
         self.uploads.insert(0, rec);
@@ -79,15 +81,15 @@ impl Store {
     }
 }
 
-/// Путь к state.json: каталог данных ОС (Linux ~/.local/share, macOS
+/// Path to state.json: the OS data directory (Linux ~/.local/share, macOS
 /// ~/Library/Application Support, Windows %APPDATA%).
 pub fn default_path() -> PathBuf {
     let base = dirs::data_dir().unwrap_or_else(|| PathBuf::from("."));
     base.join("wowrealmpulse").join("state.json")
 }
 
-/// Путь из окружения или по умолчанию. WOWREALMPULSE_STATE нужен тестам и для
-/// нескольких профилей на одной машине.
+/// Path from the environment or the default one. WOWREALMPULSE_STATE is needed
+/// by tests and for running several profiles on one machine.
 pub fn path_from_env() -> PathBuf {
     match std::env::var_os("WOWREALMPULSE_STATE") {
         Some(p) => PathBuf::from(p),
