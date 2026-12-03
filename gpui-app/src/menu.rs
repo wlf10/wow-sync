@@ -1,19 +1,22 @@
 //! Native application menu.
 //!
 //! On macOS the menu lives in the system menu bar, which is where people look
-//! for settings and for quitting; the window's own tabs stay, so the same
-//! actions are reachable by mouse as before. On Linux and Windows GPUI has no
-//! menu-bar platform support, so `set_menus` is a no-op there — the key
-//! bindings below still work, and the «Настройки» tab remains.
+//! for the app's own items; the window's tabs stay, so the same actions are
+//! reachable by mouse as before. On Linux and Windows GPUI has no menu-bar
+//! platform support, so `set_menus` is a no-op there — the key bindings below
+//! still work, and the tabs remain.
 
 use gpui_kit::*;
 
-actions!(realm_pulse, [OpenSettings, QuitApp]);
+actions!(realm_pulse, [About, OpenSettings, CheckUpdates, QuitApp]);
 
 /// Build the menu bar and the shortcuts that mirror it.
 pub fn install(cx: &mut App) {
     let app_menu = Menu::new("RealmPulse").items(vec![
+        MenuItem::action("О программе RealmPulse", About),
+        MenuItem::separator(),
         MenuItem::action("Настройки…", OpenSettings),
+        MenuItem::action("Проверить обновления…", CheckUpdates),
         MenuItem::separator(),
         MenuItem::action("Завершить RealmPulse", QuitApp),
     ]);

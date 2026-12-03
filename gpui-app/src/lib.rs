@@ -7,3 +7,4 @@ pub mod app;
 pub mod fmt;
 pub mod menu;
 pub mod screens;
+pub mod updates;

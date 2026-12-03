@@ -4,15 +4,18 @@
 //! the discovered WoW clients. Screens are pure render functions over this
 //! state, so a later split into `Entity<screens>` stays mechanical.
 
-use gpui_kit::component::tab::{Tab, TabBar};
+use gpui_kit::component::notification::Notification;
 use gpui_kit::component::scroll::ScrollableElement;
-use gpui_kit::component::{v_flex, ActiveTheme, TitleBar};
+use gpui_kit::component::tab::{Tab, TabBar};
+use gpui_kit::component::{v_flex, ActiveTheme, TitleBar, WindowExt};
 use gpui_kit::*;
 use wowrealmpulse_core::discovery::{self, Client};
 use wowrealmpulse_core::state::now_unix;
 use wowrealmpulse_core::stats::{self, Stats};
 
+use crate::menu::{About, CheckUpdates, OpenSettings};
 use crate::screens;
+use crate::updates;
 
 pub const SITE: &str = "https://foragerstats.com";
 /// The site applies this zone to the aggregates before sending them, because a
@@ -132,14 +135,68 @@ impl RootView {
     }
 
     /// Menu item «Настройки…» (Cmd+, on macOS, Ctrl+, elsewhere).
-    fn open_settings(
-        &mut self,
-        _: &crate::menu::OpenSettings,
-        _window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn open_settings(&mut self, _: &OpenSettings, _window: &mut Window, cx: &mut Context<Self>) {
         self.active = 2;
         cx.notify();
+    }
+
+    /// Menu item «О программе»: version and what this window actually is.
+    fn about(&mut self, _: &About, window: &mut Window, cx: &mut Context<Self>) {
+        let version = updates::current().to_string();
+
+        window.open_dialog(cx, move |dialog, _window, cx| {
+            dialog.title("О программе").child(
+                v_flex()
+                    .gap_2()
+                    .child(div().text_xl().child("RealmPulse"))
+                    .child(
+                        div()
+                            .text_sm()
+                            .text_color(cx.theme().muted_foreground)
+                            .child(format!("Версия {version}")),
+                    )
+                    .child(div().text_sm().child("Окно на GPUI Kit 0.12 · Rust, без webview"))
+                    .child(div().text_sm().child("Читает SavedVariables и выгружает их на foragerstats.com"))
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(cx.theme().muted_foreground)
+                            .child("github.com/wlf10/wow-sync"),
+                    ),
+            )
+        });
+    }
+
+    /// Menu item «Проверить обновления…».
+    ///
+    /// The check is a network call, so it runs on the background executor and
+    /// reports through a notification instead of blocking the window.
+    fn check_updates(&mut self, _: &CheckUpdates, window: &mut Window, cx: &mut Context<Self>) {
+        window.push_notification(Notification::info("Проверяю обновления…"), cx);
+
+        cx.spawn_in(window, async move |_this, cx| {
+            let result = cx.background_spawn(async { updates::check() }).await;
+
+            cx.update(|window, cx| {
+                let note = match result {
+                    Ok(updates::Status::NoReleases) => Notification::info(
+                        "Опубликованных релизов GPUI-сборки пока нет".to_string(),
+                    ),
+                    Ok(updates::Status::UpToDate(latest)) => Notification::success(format!(
+                        "Установлена последняя версия {latest}"
+                    )),
+                    Ok(updates::Status::Outdated { latest, .. }) => Notification::warning(
+                        format!("Опубликована версия {latest} — обновите приложение"),
+                    ),
+                    Err(err) => {
+                        Notification::warning(format!("Не удалось проверить обновления: {err}"))
+                    }
+                };
+                window.push_notification(note.title("Обновления"), cx);
+            })
+            .ok();
+        })
+        .detach();
     }
 }
 
@@ -155,6 +212,8 @@ impl Render for RootView {
             .size_full()
             .key_context("RealmPulse")
             .on_action(cx.listener(Self::open_settings))
+            .on_action(cx.listener(Self::about))
+            .on_action(cx.listener(Self::check_updates))
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
             .child(
