@@ -5,6 +5,9 @@
 /src-tauri/target
 /src-tauri/gen/schemas
 
+# The GPUI port has its own workspace too (see gpui-app/Cargo.toml)
+/gpui-app/target
+
 # Front end
 /node_modules
 /ui/node_modules

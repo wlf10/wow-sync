@@ -1,0 +1,35 @@
+[package]
+name = "realmpulse-gpui"
+description = "RealmPulse desktop window on GPUI Kit"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+authors = ["Valerii Malyshev"]
+repository = "https://github.com/wlf10/wow-sync"
+
+# Its own workspace, like `src-tauri`: the GPU/GTK dependency tree must not leak
+# into `cargo test` for `core` and `cli`, which have to build anywhere.
+[workspace]
+
+[dependencies]
+gpui-kit = "0.12.0"
+wowrealmpulse-core = { path = "../core" }
+
+[dev-dependencies]
+# A headless window with a real renderer: the only way to grab a frame when no
+# display server exists. `gpui-wgpu` and `gpui-platform` must stay on the exact
+# family gpui-kit pins, or two GPUIs end up in the tree.
+# `test-support` unlocks `current_headless_renderer`, and gpui-kit forwards the
+# same feature to its own gpui, so the whole graph agrees on the test platform.
+gpui-kit = { version = "0.12.0", features = ["test-support"] }
+gpui-platform = { package = "gpui-pre-platform", version = "0.3.15", features = ["test-support"] }
+gpui-wgpu = { package = "gpui-pre-wgpu", version = "0.3.15" }
+image = { version = "0.25", default-features = false, features = ["png"] }
+serde_json = "1.0"
+
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
