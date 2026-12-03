@@ -12,13 +12,13 @@ actions!(realm_pulse, [About, OpenSettings, CheckUpdates, QuitApp]);
 
 /// Build the menu bar and the shortcuts that mirror it.
 pub fn install(cx: &mut App) {
-    let app_menu = Menu::new("RealmPulse").items(vec![
-        MenuItem::action("О программе RealmPulse", About),
+    let app_menu = Menu::new("RealmStats").items(vec![
+        MenuItem::action("О программе RealmStats", About),
         MenuItem::separator(),
         MenuItem::action("Настройки…", OpenSettings),
         MenuItem::action("Проверить обновления…", CheckUpdates),
         MenuItem::separator(),
-        MenuItem::action("Завершить RealmPulse", QuitApp),
+        MenuItem::action("Завершить RealmStats", QuitApp),
     ]);
 
     cx.set_menus(vec![app_menu]);

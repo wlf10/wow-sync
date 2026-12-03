@@ -1,4 +1,4 @@
-//! RealmPulse on GPUI Kit.
+//! RealmStats on GPUI Kit.
 //!
 //! The Tauri window stays the shipping product for now; this binary is the GPUI
 //! port `M1`, built and checked next to it. Both use the same `core` crate, so
@@ -7,8 +7,8 @@
 use gpui_kit::component::{Theme, ThemeMode, TitleBar};
 use gpui_kit::*;
 
-use realmpulse_gpui::app::RootView;
-use realmpulse_gpui::menu;
+use realmstats_gpui::app::RootView;
+use realmstats_gpui::menu;
 
 fn main() {
     application()
@@ -29,7 +29,7 @@ fn main() {
 
             open_window(options, cx, |window, cx| {
                 window.activate_window();
-                window.set_window_title("RealmPulse");
+                window.set_window_title("RealmStats");
                 Theme::change(ThemeMode::Dark, Some(window), cx);
                 cx.new(|cx| RootView::new(cx))
             })

@@ -5993,7 +5993,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "realmpulse-gpui"
+name = "realmstats-gpui"
 version = "0.1.0"
 dependencies = [
  "gpui-kit",

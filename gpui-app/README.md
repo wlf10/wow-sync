@@ -1,6 +1,6 @@
-# realmmpulse-gpui — окно RealmPulse на GPUI Kit
+# realmstats-gpui — окно RealmStats на GPUI Kit
 
-Порт оконного интерфейса RealmPulse с Tauri 2 + Svelte 5 на **GPUI Kit** (Rust,
+Порт оконного интерфейса RealmStats с Tauri 2 + Svelte 5 на **GPUI Kit** (Rust,
 GPU-отрисовка, без webview). Tauri-версия остаётся рабочим продуктом, пока этот
 порт не догонит её по функциям.
 
@@ -54,9 +54,9 @@ MSVC-тулчейн + CMake.
 ```bash
 Xvfb :99 -screen 0 1500x1200x24 &
 export DISPLAY=:99
-./target/debug/realmpulse-gpui &
+./target/debug/realmstats-gpui &
 sleep 15
-WID=$(xdotool search --name "^RealmPulse$" | head -1)
+WID=$(xdotool search --name "^RealmStats$" | head -1)
 import -window "$WID" /tmp/shot.png
 ```
 

@@ -151,7 +151,7 @@
 
     <div class="field">
       <label for="site">Адрес сайта</label>
-      <input id="site" type="url" bind:value={form.site} placeholder="https://foragerstats.com" />
+      <input id="site" type="url" bind:value={form.site} placeholder="https://realmstats.net" />
       <span class="hint">Файл уходит на <code>{form.site || '—'}/api/sv</code></span>
     </div>
 

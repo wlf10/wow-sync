@@ -1,6 +1,6 @@
 [package]
-name = "realmpulse-gpui"
-description = "RealmPulse desktop window on GPUI Kit"
+name = "realmstats-gpui"
+description = "RealmStats desktop window on GPUI Kit"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"

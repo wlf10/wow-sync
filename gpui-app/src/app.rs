@@ -17,7 +17,7 @@ use crate::menu::{About, CheckUpdates, OpenSettings};
 use crate::screens;
 use crate::updates;
 
-pub const SITE: &str = "https://foragerstats.com";
+pub const SITE: &str = "https://realmstats.net";
 /// The site applies this zone to the aggregates before sending them, because a
 /// chart of "hours" only means something in a fixed zone.
 pub const TZ: &str = "Europe/Moscow";
@@ -148,7 +148,7 @@ impl RootView {
             dialog.title("О программе").child(
                 v_flex()
                     .gap_2()
-                    .child(div().text_xl().child("RealmPulse"))
+                    .child(div().text_xl().child("RealmStats"))
                     .child(
                         div()
                             .text_sm()
@@ -156,7 +156,7 @@ impl RootView {
                             .child(format!("Версия {version}")),
                     )
                     .child(div().text_sm().child("Окно на GPUI Kit 0.12 · Rust, без webview"))
-                    .child(div().text_sm().child("Читает SavedVariables и выгружает их на foragerstats.com"))
+                    .child(div().text_sm().child("Читает SavedVariables и выгружает их на realmstats.net"))
                     .child(
                         div()
                             .text_xs()
@@ -210,7 +210,7 @@ impl Render for RootView {
 
         v_flex()
             .size_full()
-            .key_context("RealmPulse")
+            .key_context("RealmStats")
             .on_action(cx.listener(Self::open_settings))
             .on_action(cx.listener(Self::about))
             .on_action(cx.listener(Self::check_updates))
@@ -234,7 +234,7 @@ impl Render for RootView {
                             .mr_4()
                             .text_xs()
                             .text_color(cx.theme().muted_foreground)
-                            .child("foragerstats.com"),
+                            .child("realmstats.net"),
                     ),
             )
             .child(div().flex_1().overflow_y_scrollbar().child(body))

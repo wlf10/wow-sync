@@ -47,7 +47,7 @@ struct Release {
 pub fn check() -> Result<Status, String> {
     let url = format!("https://api.github.com/repos/{REPO}/releases?per_page=30");
     let mut response = ureq::get(&url)
-        .header("User-Agent", "RealmPulse")
+        .header("User-Agent", "RealmStats")
         .header("Accept", "application/vnd.github+json")
         .call()
         .map_err(|err| format!("GitHub недоступен: {err}"))?;

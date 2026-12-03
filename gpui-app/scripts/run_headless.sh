@@ -7,8 +7,8 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-OUT="${1:-/tmp/realmpulse-gpui.png}"
-BIN="${BIN:-target/debug/realmpulse-gpui}"
+OUT="${1:-/tmp/realmstats-gpui.png}"
+BIN="${BIN:-target/debug/realmstats-gpui}"
 
 cargo build
 
@@ -24,22 +24,22 @@ trap 'kill "$XVFB_PID" 2>/dev/null || true' EXIT
 sleep 2
 export DISPLAY=:99
 
-"$BIN" >/tmp/realmpulse-gpui.log 2>&1 &
+"$BIN" >/tmp/realmstats-gpui.log 2>&1 &
 APP_PID=$!
 trap 'kill "$APP_PID" 2>/dev/null || true; kill "$XVFB_PID" 2>/dev/null || true' EXIT
 
 # The first frame waits for the stats request, so give it time.
 for _ in $(seq 1 30); do
-  if xdotool search --name "^RealmPulse$" >/dev/null 2>&1; then
+  if xdotool search --name "^RealmStats$" >/dev/null 2>&1; then
     break
   fi
   sleep 1
 done
 
-WID=$(xdotool search --name "^RealmPulse$" | head -1)
+WID=$(xdotool search --name "^RealmStats$" | head -1)
 if [ -z "${WID:-}" ]; then
   echo "окно не появилось, лог:" >&2
-  tail -20 /tmp/realmpulse-gpui.log >&2
+  tail -20 /tmp/realmstats-gpui.log >&2
   exit 1
 fi
 

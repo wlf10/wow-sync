@@ -14,7 +14,7 @@ use gpui_kit::platform::current_headless_renderer;
 use gpui_kit::{px, size, AppContext};
 use gpui_wgpu::CosmicTextSystem;
 
-use realmpulse_gpui::app::RootView;
+use realmstats_gpui::app::RootView;
 use wowrealmpulse_core::stats::Stats;
 
 fn fixture() -> Stats {
@@ -56,7 +56,7 @@ fn renders_statistics_tab() {
         .capture_screenshot(window.into())
         .expect("frame captured");
     let path = std::env::var("SNAPSHOT_PATH")
-        .unwrap_or_else(|_| "/tmp/realmpulse-gpui-stats.png".to_string());
+        .unwrap_or_else(|_| "/tmp/realmstats-gpui-stats.png".to_string());
     image.save(&path).expect("png saved");
 
     // A blank frame is the failure this test exists to catch: black pixels are

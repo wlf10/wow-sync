@@ -19,7 +19,7 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-pub const DEFAULT_SITE: &str = "https://foragerstats.com";
+pub const DEFAULT_SITE: &str = "https://realmstats.net";
 /// svMaxBytes on the server: 128 MB. Checked locally so we do not waste traffic.
 pub const MAX_BYTES: u64 = 128 << 20;
 /// How long we wait for the server-side parse. A large file takes tens of seconds.
