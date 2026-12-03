@@ -76,6 +76,8 @@ pub fn render(app: &RootView, cx: &mut Context<RootView>) -> AnyElement {
         .gap_3()
         .w_full()
         .child(header(app, cx))
+        // Numbers first: the owner reads totals before the chart.
+        .child(totals_row(stats, cx))
         .child(online_card(stats, app.no_motion, cx))
         .child(
             h_flex()
@@ -84,7 +86,6 @@ pub fn render(app: &RootView, cx: &mut Context<RootView>) -> AnyElement {
                 .child(levels_card(stats, app.no_motion, cx))
                 .child(classes_card(stats, cx)),
         )
-        .child(totals_row(stats, cx))
         .child(prime_card(stats, cx))
         .into_any_element()
 }

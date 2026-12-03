@@ -8,12 +8,15 @@ use gpui_kit::component::{Theme, ThemeMode, TitleBar};
 use gpui_kit::*;
 
 use realmpulse_gpui::app::RootView;
+use realmpulse_gpui::menu;
 
 fn main() {
     application()
         .with_assets(assets::Assets)
         .run(|cx| {
             init(cx);
+            menu::install(cx);
+            menu::register_handlers(cx);
 
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::centered(

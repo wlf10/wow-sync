@@ -130,6 +130,17 @@ impl RootView {
         self.active = index;
         cx.notify();
     }
+
+    /// Menu item «Настройки…» (Cmd+, on macOS, Ctrl+, elsewhere).
+    fn open_settings(
+        &mut self,
+        _: &crate::menu::OpenSettings,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.active = 2;
+        cx.notify();
+    }
 }
 
 impl Render for RootView {
@@ -142,6 +153,8 @@ impl Render for RootView {
 
         v_flex()
             .size_full()
+            .key_context("RealmPulse")
+            .on_action(cx.listener(Self::open_settings))
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
             .child(
