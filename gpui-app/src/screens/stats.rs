@@ -96,25 +96,14 @@ fn refresh_button(cx: &mut Context<RootView>) -> impl IntoElement {
         .on_click(cx.listener(|this, _: &ClickEvent, _window, cx| this.refresh_stats(cx)))
 }
 
-fn header(app: &RootView, cx: &mut Context<RootView>) -> impl IntoElement {
-    let fresh = fmt::ago(app.stats.fetched_at);
-    let loading = if app.stats.loading { " · обновляется…" } else { "" };
-
+/// Just the title and the refresh action. When the data was fetched is an
+/// attribute of synchronization, so it lives on the sync tab.
+fn header(_app: &RootView, cx: &mut Context<RootView>) -> impl IntoElement {
     h_flex()
         .items_center()
         .justify_between()
         .w_full()
-        .child(
-            v_flex()
-                .gap_1()
-                .child(div().text_xl().child("Статистика"))
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(cx.theme().muted_foreground)
-                        .child(format!("Данные сайта, обновлено {fresh}{loading}")),
-                ),
-        )
+        .child(div().text_xl().child("Статистика"))
         .child(refresh_button(cx))
 }
 
