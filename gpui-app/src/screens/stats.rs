@@ -107,7 +107,7 @@ fn header(app: &RootView, cx: &mut Context<RootView>) -> impl IntoElement {
         .child(
             v_flex()
                 .gap_1()
-                .child(div().text_xl().child("Статистика сервера"))
+                .child(div().text_xl().child("Статистика"))
                 .child(
                     div()
                         .text_xs()
